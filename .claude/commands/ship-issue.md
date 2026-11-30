@@ -25,6 +25,7 @@ subagent 不能再派 subagent，也不能問 user，所以**所有要 user 決�
 | 同一目標的退回會超過上限 | 見「退回規則」 |
 | 判定為高風險，等 user 回覆「合併」 | 8 |
 | 推送、開 PR、rebase 衝突、合併隊列檢查或 CI 失敗、CI 等待逾時、服務未啟動等 blocker | 任何一步 |
+| PR 上查不到任何 CI check（`CLAUDE.md`「合併設定」的「無 CI」為「停下」時） | 7.1、10 |
 
 除此之外**不要停下來問「要不要繼續」**。
 
@@ -122,7 +123,7 @@ Hikaru 回傳後，若有「待確認問題」，就問 user，把答案再派�
 
 ### 7.1 CI
 
-1. 先用 `gh pr view <PR 網址> --json statusCheckRollup` 看 PR 有沒有任何 check。剛開 PR 時 check 可能還沒登記，**等 30 秒再看一次**，兩次都是空清單才判定「無 CI」，記錄略過、往下走。
+1. 先用 `gh pr view <PR 網址> --json statusCheckRollup` 看 PR 有沒有任何 check。剛開 PR 時 check 可能還沒登記，**等 30 秒再看一次**，兩次都是空清單才判定「無 CI」。依 `CLAUDE.md`「合併設定」的「無 CI」處理：「停下」時**不往下**，向 user 回報 PR 連結與「PR 上沒有任何 CI check」，等 user 指示（user 明確同意略過 CI 才繼續 7.2，並在 `review.md` 記「無 CI：user 同意略過」）；沒有設定該列時記錄略過、往下走。
 2. 有 check 時執行 `timeout <CI 等待上限> gh pr checks <PR 網址> --watch --fail-fast`（上限見 `CLAUDE.md`「合併設定」，預設 30 分鐘），依 exit code 判讀：
    - `0`：全綠，往下走。
    - `124`（逾時）：停下回報 user，**不視為通過**。
@@ -178,11 +179,11 @@ Teshima 會歸檔（同步規格）、追加歸檔 commit、回寫 Linear。失�
 
 ## 10. 合併 → teshima「合併」
 
-派 `teshima`，帶入：change-id、`<wt>`、`<base>`、PR 網址、「**合併**」。
+派 `teshima`，帶入：change-id、`<wt>`、`<base>`、PR 網址、「**合併**」。`CLAUDE.md`「合併設定」的「無 CI」為「停下」時，prompt 再加上：「等 CI 時兩次都查不到任何 check，視為失敗：停止合併並回報，不得以無 CI 通過」（user 在 7.1 已同意略過 CI 時改寫「user 已同意略過 CI」）。
 
 Teshima 會模擬合併隊列：rebase 到最新主幹、在兩個子目錄重跑檢查、等 CI；全綠才合併，並同步 sub-issue 狀態。
 
-- **rebase 衝突、rebase 後檢查或 CI 失敗**：Teshima 不會合併。**停下交給 user**，摘要失敗原因與衝突檔案。change 已歸檔，不退回開發 Agent。
+- **rebase 衝突、rebase 後檢查或 CI 失敗（含依上述規則判定的無 CI）**：Teshima 不會合併。**停下交給 user**，摘要失敗原因與衝突檔案。change 已歸檔，不退回開發 Agent。
 
 ## 11. 最終報告
 
@@ -191,7 +192,7 @@ Teshima 會模擬合併隊列：rebase 到最新主幹、在兩個子目錄重�
 - PR 連結與合併結果（合併 commit 或「未合併：原因」）
 - 風險等級與判定理由；高風險時 user 何時回覆合併
 - 各輪審查結果摘要：`review.md` 最後一輪的 PR 備註（逐條列出）、退回次數與原因（依端分列）
-- 執行驗證結果（已跑／略過）、CI 結果（全綠／無 CI）、`/security-review` 實際走哪條路
+- 執行驗證結果（已跑／略過）、CI 結果（全綠／無 CI：user 同意略過）、`/security-review` 實際走哪條路
 - Linear 回寫結果
 - 提醒 user：PR 已合併，要自行移除 worktree（`git worktree remove <wt>`）與已合併的分支
 
