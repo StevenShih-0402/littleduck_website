@@ -144,6 +144,7 @@
 |------|----|
 | 合併方式 | `--merge`（保留重切後的功能 commit） |
 | CI 等待上限 | 30 分鐘（超過就停下回報，不視為通過） |
+| 無 CI | **停下**（PR 上查不到任何 check 時不視為通過，停下回報 user；Woodpecker 尚未上線，見 SDP-188） |
 | `/security-review` | 審查「目前分支 vs `origin/main`」，本 repo 的主幹就是 `origin` 預設分支，可直接使用 |
 
 ## 執行驗證
