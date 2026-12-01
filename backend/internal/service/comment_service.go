@@ -6,7 +6,9 @@ package service
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"littleduck-backend/internal/model"
 	"littleduck-backend/internal/pkg/apperror"
@@ -33,6 +35,12 @@ type CommentService interface {
 	// Reply 後台回覆
 	Reply(id, reply string) (*model.Comment, error)
 }
+
+// 留言欄位長度上限（以 Unicode 字元計），與前台輸入框的 maxLength 一致
+const (
+	commentNameMaxLen = 20
+	commentTextMaxLen = 300
+)
 
 // taipeiZone 留言日期使用的固定 UTC+8 時區（台灣無日光節約，不依賴 zoneinfo）
 var taipeiZone = time.FixedZone("Asia/Taipei", 8*60*60)
@@ -67,12 +75,20 @@ func (s *commentService) ListAll() ([]model.Comment, error) {
 	return comments, nil
 }
 
-// Create 建立 pending 留言；缺名稱或內容回 400。
+// Create 建立 pending 留言；先去頭尾空白，缺名稱或內容、名稱超過 20 字、內容超過 300 字回 400。
 // 非管理員時依 articleId 檢查功能開關（空＝guestbook，其餘＝article_comments）：
 // 停用回 403 FEATURE_DISABLED，讀取失敗回 500（fail-closed）。
 func (s *commentService) Create(in CommentInput, asAdmin bool) (*model.Comment, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	in.Text = strings.TrimSpace(in.Text)
 	if in.Name == "" || in.Text == "" {
 		return nil, apperror.BadRequest("留言名稱與內容不可為空")
+	}
+	if utf8.RuneCountInString(in.Name) > commentNameMaxLen {
+		return nil, apperror.BadRequest(fmt.Sprintf("留言名稱不可超過 %d 字", commentNameMaxLen))
+	}
+	if utf8.RuneCountInString(in.Text) > commentTextMaxLen {
+		return nil, apperror.BadRequest(fmt.Sprintf("留言內容不可超過 %d 字", commentTextMaxLen))
 	}
 	if !asAdmin {
 		if err := s.ensureEnabled(in.ArticleID); err != nil {

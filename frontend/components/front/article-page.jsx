@@ -9,6 +9,7 @@ import { useLake } from "@/store/lake-context";
 import { SecHead, Markdown } from "@/components/ui";
 import FeatureGate from "@/components/feature-gate";
 import { FEATURES } from "@/lib/feature-flags.mjs";
+import TurnstileWidget, { useTurnstileRequired } from "@/components/turnstile-widget";
 
 export default function ArticlePage({ id }) {
   const { db, loading, theme } = useLake();
@@ -101,16 +102,22 @@ function ArticleComments({ article }) {
   const [text, setText] = React.useState("");
   const [sent, setSent] = React.useState(false);
   const [err, setErr] = React.useState("");
+  const [tsToken, setTsToken] = React.useState(/** @type {string | null} */ (null));
+  const [tsReset, setTsReset] = React.useState(0);
+  const tsRequired = useTurnstileRequired();
+  const tsBlocked = tsRequired && !tsToken;
 
   const submit = async () => {
     if (!text.trim()) return;
     setErr("");
     try {
-      await postComment({ name: name.trim() || "匿名訪客", text: text.trim(), articleId: article.id });
+      await postComment({ name: name.trim() || "匿名訪客", text: text.trim(), articleId: article.id, turnstileToken: tsToken });
       setName(""); setText(""); setSent(true);
       setTimeout(() => setSent(false), 3500);
     } catch (e) {
       setErr(e.message || "送出失敗");
+    } finally {
+      setTsToken(null); setTsReset(n => n + 1); // token 只能用一次，不論成敗都重設
     }
   };
 
@@ -154,9 +161,11 @@ function ArticleComments({ article }) {
           <input className="inp ntc" placeholder="暱稱（可留空）" value={name} onChange={e => setName(e.target.value)} maxLength={20} />
         </div>
         <textarea className="inp ntc" rows={2} placeholder={night ? "> 留言內容…" : "留言內容…"} value={text} onChange={e => setText(e.target.value)} maxLength={300}></textarea>
+        <TurnstileWidget onToken={setTsToken} resetKey={tsReset} />
         <div className="flex items-center justify-between mt-2.5">
           <div className="mono text-[10px] v-dim">{err ? "✕ " + err : sent ? "✓ 已送出，待審核後顯示" : text.length + " / 300"}</div>
-          <button className="btn btn-acc ntc" onClick={submit}>送出留言</button>
+          <button className="btn btn-acc ntc" onClick={submit} disabled={tsBlocked}
+            style={tsBlocked ? { opacity: .6, cursor: "not-allowed" } : {}}>送出留言</button>
         </div>
       </div>
       </FeatureGate>

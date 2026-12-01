@@ -43,17 +43,20 @@ func (ctrl *CommentController) List(c *gin.Context) {
 // Create 訪客張貼留言（預設 pending）
 //
 //	@Summary		張貼留言
-//	@Description	訪客張貼留言，建立為待審核（pending）狀態。對應功能開關（留言板 guestbook／文章留言 article_comments）停用時回 403 FEATURE_DISABLED。
+//	@Description	訪客張貼留言，建立為待審核（pending）狀態；名稱與內容會先去除頭尾空白，名稱上限 20 字、內容上限 300 字（以 Unicode 字元計）。對應功能開關（留言板 guestbook／文章留言 article_comments）停用時回 403 FEATURE_DISABLED。
 //	@Description	可選帶管理員 Authorization: Bearer；權杖有效時略過功能開關（管理員預覽），無效或過期的權杖視同訪客、不回 401。
 //	@Tags			comments
 //	@Accept			json
 //	@Produce		json
 //	@Param			Authorization	header		string					false	"選用：Bearer <管理員 JWT>"
+//	@Param			X-Turnstile-Token	header	string				false	"Cloudflare Turnstile token；功能開關 turnstile 啟用時必帶（停用時管理員帶 token 仍會驗證）"
 //	@Param			body			body		service.CommentInput	true	"留言內容"
 //	@Success		201				{object}	response.Envelope{data=model.Comment}
-//	@Failure		400				{object}	response.Envelope
-//	@Failure		403				{object}	response.Envelope	"功能已停用（FEATURE_DISABLED）"
+//	@Failure		400				{object}	response.Envelope	"格式錯誤、名稱或內容為空，或名稱超過 20 字、內容超過 300 字（BAD_REQUEST）"
+//	@Failure		403				{object}	response.Envelope	"功能已停用（FEATURE_DISABLED）或機器人驗證未通過（TURNSTILE_FAILED）"
+//	@Failure		429				{object}	response.Envelope	"請求過於頻繁（RATE_LIMITED），帶 Retry-After"
 //	@Failure		500				{object}	response.Envelope
+//	@Failure		503				{object}	response.Envelope	"無法完成機器人驗證（TURNSTILE_UNAVAILABLE）"
 //	@Router			/api/v1/comments [post]
 func (ctrl *CommentController) Create(c *gin.Context) {
 	var in service.CommentInput

@@ -9,6 +9,7 @@ import { Lake } from "@/store/lake";
 import { SecHead } from "@/components/ui";
 import FeatureGate from "@/components/feature-gate";
 import { FEATURES } from "@/lib/feature-flags.mjs";
+import TurnstileWidget, { useTurnstileRequired } from "@/components/turnstile-widget";
 
 export default function GuestPage() {
   const { db, postComment, theme } = useLake();
@@ -16,6 +17,10 @@ export default function GuestPage() {
   const [text, setText] = React.useState("");
   const [sent, setSent] = React.useState(false);
   const [err, setErr] = React.useState("");
+  const [tsToken, setTsToken] = React.useState(/** @type {string | null} */ (null));
+  const [tsReset, setTsReset] = React.useState(0);
+  const tsRequired = useTurnstileRequired();
+  const tsBlocked = tsRequired && !tsToken;
   // 留言板留言：articleId 為空字串/null 皆視為留言板
   const visible = db.comments.filter(c => c.status === "visible" && !c.articleId);
 
@@ -23,11 +28,13 @@ export default function GuestPage() {
     if (!text.trim()) return;
     setErr("");
     try {
-      await postComment({ name: name.trim() || "匿名訪客", text: text.trim(), articleId: "" });
+      await postComment({ name: name.trim() || "匿名訪客", text: text.trim(), articleId: "", turnstileToken: tsToken });
       setName(""); setText(""); setSent(true);
       setTimeout(() => setSent(false), 3500);
     } catch (e) {
       setErr(e.message || "送出失敗，請稍後再試。");
+    } finally {
+      setTsToken(null); setTsReset(n => n + 1); // token 只能用一次，不論成敗都重設
     }
   };
 
@@ -44,9 +51,11 @@ export default function GuestPage() {
           <div className="mono text-[10px] v-dim self-center hidden sm:block">{Lake.today()} · 訪客</div>
         </div>
         <textarea className="inp ntc" rows={3} placeholder="說點什麼吧…" value={text} onChange={e => setText(e.target.value)} maxLength={300}></textarea>
+        <TurnstileWidget onToken={setTsToken} resetKey={tsReset} />
         <div className="flex items-center justify-between mt-3">
           <div className="mono text-[10px] v-dim">{text.length} / 300</div>
-          <button className="btn btn-acc ntc" onClick={submit}>送出留言</button>
+          <button className="btn btn-acc ntc" onClick={submit} disabled={tsBlocked}
+            style={tsBlocked ? { opacity: .6, cursor: "not-allowed" } : {}}>送出留言</button>
         </div>
         {sent && <div className="mono text-[11px] v-acc mt-2">✓ 已送出，待屋主審核後顯示。</div>}
         {err && <div className="mono text-[11px] mt-2" style={{ color: "#d14343" }}>✕ {err}</div>}

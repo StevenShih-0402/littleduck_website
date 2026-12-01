@@ -18,6 +18,10 @@ const (
 	CodeFeatureDisabled = "FEATURE_DISABLED"
 
 	CodePaymentUnavailable = "PAYMENT_UNAVAILABLE"
+
+	CodeRateLimited          = "RATE_LIMITED"
+	CodeTurnstileFailed      = "TURNSTILE_FAILED"
+	CodeTurnstileUnavailable = "TURNSTILE_UNAVAILABLE"
 )
 
 // AppError 統一的應用層錯誤，實作 error 介面
@@ -81,6 +85,21 @@ func FeatureDisabled(message string) *AppError {
 // PaymentUnavailable 建立 503 錯誤：金流設定不完整，暫時無法建立付款
 func PaymentUnavailable(message string) *AppError {
 	return New(CodePaymentUnavailable, http.StatusServiceUnavailable, message)
+}
+
+// RateLimited 建立 429 錯誤：請求過於頻繁
+func RateLimited(message string) *AppError {
+	return New(CodeRateLimited, http.StatusTooManyRequests, message)
+}
+
+// TurnstileFailed 建立 403 錯誤：機器人驗證未通過或缺少 token
+func TurnstileFailed(message string) *AppError {
+	return New(CodeTurnstileFailed, http.StatusForbidden, message)
+}
+
+// TurnstileUnavailable 建立 503 錯誤：無法完成機器人驗證（未設定 secret、逾時或連線失敗）
+func TurnstileUnavailable(err error, message string) *AppError {
+	return Wrap(err, CodeTurnstileUnavailable, http.StatusServiceUnavailable, message)
 }
 
 // AsAppError 從錯誤鏈中取出 AppError

@@ -14,9 +14,16 @@ export function normalizeApiBaseUrl(value) {
   return trimmed;
 }
 
+// Turnstile site key：去頭尾空白，空值回 null（不限制字元集，由 Cloudflare 驗證）
+export function normalizeSiteKey(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed || null;
+}
+
 // 產生 window.__LD_RUNTIME_CONFIG__ 腳本；JSON 內的 < > & U+2028 U+2029 轉成 \uXXXX
-export function renderRuntimeConfigScript(apiBaseUrl) {
-  const json = JSON.stringify({ apiBaseUrl: apiBaseUrl ?? null })
+export function renderRuntimeConfigScript(apiBaseUrl, turnstileSiteKey) {
+  const json = JSON.stringify({ apiBaseUrl: apiBaseUrl ?? null, turnstileSiteKey: normalizeSiteKey(turnstileSiteKey) })
     .replace(/</g, "\\u003c")
     .replace(/>/g, "\\u003e")
     .replace(/&/g, "\\u0026")

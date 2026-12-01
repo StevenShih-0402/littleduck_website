@@ -6,6 +6,7 @@ package service
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -325,5 +326,82 @@ func TestCommentCreate_ValidationBeforeFeatureCheck(t *testing.T) {
 	appErr, ok := apperror.AsAppError(err)
 	if !ok || appErr.Status != http.StatusBadRequest {
 		t.Fatalf("應回 400，得到 %v", err)
+	}
+}
+
+func TestCommentCreate_LengthLimits(t *testing.T) {
+	cases := []struct {
+		name    string
+		in      CommentInput
+		wantErr bool
+	}{
+		{"名稱 20 字內容 300 字", CommentInput{Name: strings.Repeat("名", 20), Text: strings.Repeat("字", 300)}, false},
+		{"名稱 21 字", CommentInput{Name: strings.Repeat("名", 21), Text: "hi"}, true},
+		{"內容 301 個中文字", CommentInput{Name: "訪客", Text: strings.Repeat("字", 301)}, true},
+		{"內容 301 個英文字", CommentInput{Name: "guest", Text: strings.Repeat("a", 301)}, true},
+		{"只有空白的內容", CommentInput{Name: "訪客", Text: "   \n\t "}, true},
+		{"只有空白的名稱", CommentInput{Name: "  ", Text: "hi"}, true},
+		{"emoji 以字元計：20 個 emoji 名稱", CommentInput{Name: strings.Repeat("😀", 20), Text: "hi"}, false},
+		{"頭尾空白不計入長度", CommentInput{Name: " " + strings.Repeat("名", 20) + " ", Text: "hi"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &mockCommentRepo{}
+			svc := NewCommentService(repo, allFeaturesOn{})
+
+			_, err := svc.Create(tc.in, false)
+
+			if tc.wantErr {
+				appErr, ok := apperror.AsAppError(err)
+				if !ok || appErr.Status != http.StatusBadRequest || appErr.Code != "BAD_REQUEST" {
+					t.Fatalf("應回 400 BAD_REQUEST，得到 %v", err)
+				}
+				if repo.created != nil {
+					t.Error("不應建立留言")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("應成功: %v", err)
+			}
+			if repo.created == nil {
+				t.Error("應建立留言")
+			}
+		})
+	}
+}
+
+func TestCommentCreate_ErrorMessageNamesTheField(t *testing.T) {
+	svc := NewCommentService(&mockCommentRepo{}, allFeaturesOn{})
+
+	_, nameErr := svc.Create(CommentInput{Name: strings.Repeat("a", 21), Text: "hi"}, false)
+	_, textErr := svc.Create(CommentInput{Name: "a", Text: strings.Repeat("a", 301)}, false)
+
+	if !strings.Contains(nameErr.Error(), "名稱") || !strings.Contains(textErr.Error(), "內容") {
+		t.Errorf("訊息應指出欄位：%q / %q", nameErr, textErr)
+	}
+}
+
+func TestCommentCreate_StoresTrimmedValues(t *testing.T) {
+	repo := &mockCommentRepo{}
+	svc := NewCommentService(repo, allFeaturesOn{})
+
+	c, err := svc.Create(CommentInput{Name: "  訪客 ", Text: "\n你好  "}, false)
+
+	if err != nil {
+		t.Fatalf("應成功: %v", err)
+	}
+	if c.Name != "訪客" || c.Text != "你好" {
+		t.Errorf("應保存去空白後的值，得到 %q / %q", c.Name, c.Text)
+	}
+}
+
+func TestCommentCreate_LimitsApplyToAdminPreviewToo(t *testing.T) {
+	svc := NewCommentService(&mockCommentRepo{}, allFeaturesOn{})
+
+	_, err := svc.Create(CommentInput{Name: strings.Repeat("a", 21), Text: "hi"}, true)
+
+	if appErr, ok := apperror.AsAppError(err); !ok || appErr.Status != http.StatusBadRequest {
+		t.Errorf("管理員預覽也應受限，得到 %v", err)
 	}
 }

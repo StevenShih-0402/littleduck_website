@@ -82,6 +82,12 @@
           "issue": "SDP-104",
           "since": "2026-11-17",
           "note": "KPI 只計入 status 為 paid 的贊助；紀錄列表新增付款狀態標籤（pending／paid／failed）"
+        },
+        {
+          "target": "components/admin/admin-shell.jsx",
+          "issue": "SDP-190",
+          "since": "2026-12-01",
+          "note": "登入表單嵌入 TurnstileWidget（turnstile 啟用時顯示、取得 token 前停用登入按鈕），登入時以 X-Turnstile-Token 送出"
         }
       ]
     },
@@ -104,6 +110,12 @@
           "issue": "SDP-149",
           "since": "2026-11-13",
           "note": "新增功能開關狀態：features、featuresLoaded、featureList、adminPreview、setFeatureEnabled；載入失敗視為全部停用"
+        },
+        {
+          "target": "store/lake-context.jsx",
+          "issue": "SDP-190",
+          "since": "2026-12-01",
+          "note": "login、postComment、createPayment 多收 turnstileToken 並以 X-Turnstile-Token 標頭送出"
         }
       ]
     },
@@ -120,6 +132,12 @@
           "issue": "SDP-149",
           "since": "2026-11-13",
           "note": "文章留言表單以 FeatureGate（article_comments）包住；停用時隱藏，管理員預覽時加「停用中・預覽」標示，公開留言列表照常顯示"
+        },
+        {
+          "target": "components/front/article-page.jsx",
+          "issue": "SDP-190",
+          "since": "2026-12-01",
+          "note": "文章留言表單嵌入 TurnstileWidget（啟用時顯示、取得 token 前停用送出按鈕、每次送出後重設）"
         }
       ]
     },
@@ -173,6 +191,18 @@
           "issue": "SDP-104",
           "since": "2026-11-17",
           "note": "贊助改走綠界真實付款：呼叫 createPayment 後以隱藏表單 POST 到綠界，金額驗證 10～20000，移除假的感謝畫面"
+        },
+        {
+          "target": "components/front/guest-page.jsx",
+          "issue": "SDP-190",
+          "since": "2026-12-01",
+          "note": "投書表單嵌入 TurnstileWidget（啟用時顯示、取得 token 前停用送出按鈕、每次送出後重設）"
+        },
+        {
+          "target": "components/front/sponsor-fab.jsx",
+          "issue": "SDP-190",
+          "since": "2026-12-01",
+          "note": "贊助視窗嵌入 TurnstileWidget（啟用時顯示、取得 token 前停用贊助按鈕、失敗後重設）"
         }
       ]
     },

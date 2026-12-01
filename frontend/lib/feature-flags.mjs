@@ -7,6 +7,7 @@ export const FEATURES = Object.freeze({
   SPONSOR_PAYMENT: "sponsor_payment",
   GUESTBOOK: "guestbook",
   ARTICLE_COMMENTS: "article_comments",
+  TURNSTILE: "turnstile",
 });
 
 /**

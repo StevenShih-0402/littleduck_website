@@ -87,3 +87,44 @@ func TestLogin_MissingFieldsReturns400(t *testing.T) {
 		t.Errorf("status = %d, want 400", rec.Code)
 	}
 }
+
+func TestLogin_SetsAuditActorWithoutPassword(t *testing.T) {
+	// Arrange
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(middleware.ErrorHandler(zap.NewNop()))
+	var actor any
+	r.POST("/login", func(c *gin.Context) {
+		NewAuthController(&mockAuthService{loginErr: apperror.Unauthorized("x")}).Login(c)
+		actor, _ = c.Get(middleware.ContextKeyAuditActor)
+	})
+	req := httptest.NewRequest(http.MethodPost, "/login", bytes.NewBufferString(`{"username":"admin","password":"hunter2"}`))
+	req.Header.Set("Content-Type", "application/json")
+
+	// Act
+	r.ServeHTTP(httptest.NewRecorder(), req)
+
+	// Assert
+	if actor != "admin" {
+		t.Errorf("稽核操作者 = %v, want admin", actor)
+	}
+}
+
+func TestLogin_BadBodyDoesNotSetAuditActor(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(middleware.ErrorHandler(zap.NewNop()))
+	var has bool
+	r.POST("/login", func(c *gin.Context) {
+		NewAuthController(&mockAuthService{}).Login(c)
+		_, has = c.Get(middleware.ContextKeyAuditActor)
+	})
+	req := httptest.NewRequest(http.MethodPost, "/login", bytes.NewBufferString(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+
+	r.ServeHTTP(httptest.NewRecorder(), req)
+
+	if has {
+		t.Error("綁定失敗不應設定稽核操作者")
+	}
+}

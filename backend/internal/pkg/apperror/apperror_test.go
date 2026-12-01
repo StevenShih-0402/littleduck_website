@@ -139,3 +139,25 @@ func TestPaymentUnavailable_Returns503WithCode(t *testing.T) {
 		t.Errorf("Message = %q", appErr.Message)
 	}
 }
+
+func TestSecurityErrors_CodeAndStatus(t *testing.T) {
+	cause := errors.New("timeout")
+	cases := []struct {
+		name   string
+		err    *AppError
+		code   string
+		status int
+	}{
+		{"RateLimited", RateLimited("慢一點"), "RATE_LIMITED", http.StatusTooManyRequests},
+		{"TurnstileFailed", TurnstileFailed("驗證失敗"), "TURNSTILE_FAILED", http.StatusForbidden},
+		{"TurnstileUnavailable", TurnstileUnavailable(cause, "暫時無法驗證"), "TURNSTILE_UNAVAILABLE", http.StatusServiceUnavailable},
+	}
+	for _, tc := range cases {
+		if tc.err.Code != tc.code || tc.err.Status != tc.status {
+			t.Errorf("%s: code=%q status=%d", tc.name, tc.err.Code, tc.err.Status)
+		}
+	}
+	if !errors.Is(cases[2].err, cause) {
+		t.Error("TurnstileUnavailable 應保留底層錯誤")
+	}
+}

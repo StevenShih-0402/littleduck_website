@@ -237,3 +237,71 @@ func TestECPayConfig_Configured(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_SecurityDefaults(t *testing.T) {
+	// Arrange
+	setRequiredEnv(t)
+
+	// Act
+	cfg, err := Load()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Load() 應成功: %v", err)
+	}
+	got := strings.Join(cfg.Security.CORSAllowedOrigins, ",")
+	if got != "http://localhost:3000,http://localhost:3100" || !cfg.Security.CORSIsDefault {
+		t.Errorf("CORS 預設值錯誤: %q default=%v", got, cfg.Security.CORSIsDefault)
+	}
+	if len(cfg.Security.TrustedProxies) != 5 || cfg.Security.TrustedProxies[0] != "127.0.0.1/8" {
+		t.Errorf("TrustedProxies 預設值錯誤: %v", cfg.Security.TrustedProxies)
+	}
+	if cfg.Security.TurnstileSecret != "" {
+		t.Errorf("TurnstileSecret 預設應為空")
+	}
+}
+
+func TestLoad_SecurityCustomValues(t *testing.T) {
+	// Arrange
+	setRequiredEnv(t)
+	t.Setenv("CORS_ALLOWED_ORIGINS", " https://www.example.com/ , https://example.com ,")
+	t.Setenv("TRUSTED_PROXIES", "10.1.2.3, 192.168.0.0/16")
+	t.Setenv("TURNSTILE_SECRET_KEY", "s3cret")
+
+	// Act
+	cfg, err := Load()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Load() 應成功: %v", err)
+	}
+	if got := strings.Join(cfg.Security.CORSAllowedOrigins, "|"); got != "https://www.example.com|https://example.com" {
+		t.Errorf("CORS 應去空白與結尾斜線: %q", got)
+	}
+	if cfg.Security.CORSIsDefault {
+		t.Error("自訂清單不應標為預設")
+	}
+	if got := strings.Join(cfg.Security.TrustedProxies, "|"); got != "10.1.2.3|192.168.0.0/16" {
+		t.Errorf("TrustedProxies 錯誤: %q", got)
+	}
+	if cfg.Security.TurnstileSecret != "s3cret" {
+		t.Errorf("TurnstileSecret 錯誤")
+	}
+}
+
+func TestLoad_InvalidTrustedProxiesFailsFast(t *testing.T) {
+	// Arrange
+	setRequiredEnv(t)
+	t.Setenv("TRUSTED_PROXIES", "10.0.0.0/8,not-an-ip")
+
+	// Act
+	cfg, err := Load()
+
+	// Assert
+	if err == nil || cfg != nil {
+		t.Fatal("無效 TRUSTED_PROXIES 應讓 Load 回傳錯誤")
+	}
+	if !strings.Contains(err.Error(), "not-an-ip") {
+		t.Errorf("錯誤應指出無效項目: %v", err)
+	}
+}

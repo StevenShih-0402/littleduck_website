@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FEATURES, isFeatureEnabled, gateMode } from "./feature-flags.mjs";
 
-test("FEATURES 含四個開關 key", () => {
-  assert.deepEqual(Object.values(FEATURES).sort(), ["article_comments", "guestbook", "sponsor", "sponsor_payment"]);
+test("FEATURES 含五個開關 key", () => {
+  assert.deepEqual(Object.values(FEATURES).sort(), ["article_comments", "guestbook", "sponsor", "sponsor_payment", "turnstile"]);
 });
 
 test("isFeatureEnabled 只認嚴格 true", () => {

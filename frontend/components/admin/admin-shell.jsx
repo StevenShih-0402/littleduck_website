@@ -6,6 +6,7 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { useLake } from "@/store/lake-context";
+import TurnstileWidget, { useTurnstileRequired } from "@/components/turnstile-widget";
 import AdminOverview from "./admin-overview";
 import AdminPosts from "./admin-posts";
 import AdminEditor from "./admin-editor";
@@ -22,18 +23,23 @@ function AdminLogin() {
   const [pw, setPw] = React.useState("");
   const [err, setErr] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [tsToken, setTsToken] = React.useState(/** @type {string | null} */ (null));
+  const [tsReset, setTsReset] = React.useState(0);
+  const tsRequired = useTurnstileRequired();
+  const tsBlocked = tsRequired && !tsToken;
 
   const submit = async () => {
-    if (busy) return;
+    if (busy || tsBlocked) return;
     setErr("");
     setBusy(true);
     try {
-      await login(username.trim(), pw);
+      await login(username.trim(), pw, tsToken);
       // 成功後 authed 由 context 更新，AdminShell 會改渲染主畫面
     } catch (e) {
       setErr(e.message || "登入失敗");
     } finally {
       setBusy(false);
+      setTsToken(null); setTsReset(n => n + 1); // token 只能用一次，不論成敗都重設
     }
   };
 
@@ -55,9 +61,10 @@ function AdminLogin() {
         <input type="password" className="a-inp mb-2" value={pw} placeholder="••••••••"
           onChange={e => setPw(e.target.value)}
           onKeyDown={e => e.key === "Enter" && submit()} />
+        <TurnstileWidget onToken={setTsToken} resetKey={tsReset} />
         {err && <div className="text-[11px] mono mb-3" style={{ color: "#d14343" }}>✕ {err}</div>}
-        <button className="a-btn a-btn-acc w-full ntc" onClick={submit} disabled={busy}
-          style={busy ? { opacity: .6, cursor: "not-allowed" } : {}}>
+        <button className="a-btn a-btn-acc w-full ntc" onClick={submit} disabled={busy || tsBlocked}
+          style={busy || tsBlocked ? { opacity: .6, cursor: "not-allowed" } : {}}>
           {busy ? "登入中…" : "登入後台 →"}
         </button>
         <button className="a-btn w-full mt-2 ntc" onClick={() => router.push("/")}>← 回前台</button>
