@@ -6,6 +6,7 @@
 import React from "react";
 import { useLake } from "@/store/lake-context";
 import { PreviewBadge } from "@/components/feature-gate";
+import TurnstileWidget, { useTurnstileRequired } from "@/components/turnstile-widget";
 import { validateSponsorAmount } from "@/lib/sponsor.mjs";
 
 /** @param {{ size?: number }} props size 省略時為 26 */
@@ -32,6 +33,10 @@ export default function SponsorFab({ preview }) {
   const [msg, setMsg] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [err, setErr] = React.useState("");
+  const [tsToken, setTsToken] = React.useState(/** @type {string | null} */ (null));
+  const [tsReset, setTsReset] = React.useState(0);
+  const tsRequired = useTurnstileRequired();
+  const tsBlocked = tsRequired && !tsToken;
   const finalAmt = custom !== "" ? Number(custom) || 0 : amount;
 
   const confirm = async () => {
@@ -40,7 +45,7 @@ export default function SponsorFab({ preview }) {
     if (!v.ok) { setErr(v.message || ""); return; }
     setErr(""); setSubmitting(true);
     try {
-      const res = await createPayment({ amount: finalAmt, message: msg });
+      const res = await createPayment({ amount: finalAmt, message: msg, turnstileToken: tsToken });
       // 以 DOM 屬性建立表單並 POST 到綠界（不拼 HTML 字串）；頁面即將離開，不重設送出中狀態
       const form = document.createElement("form");
       form.method = "post";
@@ -57,6 +62,7 @@ export default function SponsorFab({ preview }) {
     } catch (e) {
       setErr((e && e.message) || "建立付款失敗，請稍後再試");
       setSubmitting(false);
+      setTsToken(null); setTsReset(n => n + 1); // token 只能用一次，失敗後重設
     }
   };
 
@@ -99,11 +105,12 @@ export default function SponsorFab({ preview }) {
                   value={custom} onChange={e => { setCustom(e.target.value); setErr(""); }} />
                 <textarea className="inp ntc mb-5" rows={2} maxLength={100} placeholder="想對小鴨說的話（可留空）"
                   value={msg} onChange={e => setMsg(e.target.value)}></textarea>
+                <TurnstileWidget onToken={setTsToken} resetKey={tsReset} />
                 {err && <div className="mono text-[11px] mb-3" role="alert" style={{ color: "#d14343" }}>✕ {err}</div>}
                 <div className="flex gap-2">
                   <button className="btn ntc flex-1" onClick={() => setOpen(false)} disabled={submitting}>下次一定</button>
-                  <button className="btn btn-acc ntc flex-1" onClick={confirm} disabled={submitting}
-                    style={submitting ? { opacity: .6, cursor: "not-allowed" } : {}}>
+                  <button className="btn btn-acc ntc flex-1" onClick={confirm} disabled={submitting || tsBlocked}
+                    style={submitting || tsBlocked ? { opacity: .6, cursor: "not-allowed" } : {}}>
                     {submitting ? "處理中…" : "贊助 NT$ " + (finalAmt || "—")}
                   </button>
                 </div>

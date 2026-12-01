@@ -31,9 +31,9 @@ export function clearToken() {
 let onUnauthorized = null;
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 
-// 核心 fetch：附帶 token、JSON headers、解析 envelope、錯誤丟 Error、401 清 token 並通知
-async function request(method, path, body) {
-  const headers = { "Accept": "application/json" };
+// 核心 fetch：附帶 token、JSON headers、可選的額外標頭（如 Turnstile token）、解析 envelope、錯誤丟 Error、401 清 token 並通知
+async function request(method, path, body, extraHeaders) {
+  const headers = { "Accept": "application/json", ...(extraHeaders || {}) };
   const token = getToken();
   if (token) headers["Authorization"] = "Bearer " + token;
   const init = { method, headers };
@@ -64,6 +64,6 @@ async function request(method, path, body) {
 }
 
 export function apiGet(path) { return request("GET", path); }
-export function apiPost(path, body) { return request("POST", path, body); }
+export function apiPost(path, body, extraHeaders) { return request("POST", path, body, extraHeaders); }
 export function apiPut(path, body) { return request("PUT", path, body); }
 export function apiDelete(path) { return request("DELETE", path); }

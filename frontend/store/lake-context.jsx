@@ -9,6 +9,7 @@ import {
   apiGet, apiPost, apiPut, apiDelete,
   getToken, setToken, clearToken, setUnauthorizedHandler,
 } from "@/lib/api";
+import { turnstileHeaders } from "@/lib/turnstile.mjs";
 
 const LakeCtx = React.createContext(null);
 
@@ -129,8 +130,8 @@ export function LakeProvider({ children }) {
   }, []);
 
   // ── Auth actions ──
-  const login = React.useCallback(async (username, password) => {
-    const data = await apiPost("/auth/login", { username, password });
+  const login = React.useCallback(async (username, password, turnstileToken) => {
+    const data = await apiPost("/auth/login", { username, password }, turnstileHeaders(turnstileToken));
     if (!data || !data.token) throw new Error("登入回應無效");
     setToken(data.token);
     setAuthed(true);
@@ -161,8 +162,8 @@ export function LakeProvider({ children }) {
   }, []);
 
   // ── Comment actions ──
-  const postComment = React.useCallback(async ({ name, text, articleId }) => {
-    const created = await apiPost("/comments", { name, text, articleId: articleId || "" });
+  const postComment = React.useCallback(async ({ name, text, articleId, turnstileToken }) => {
+    const created = await apiPost("/comments", { name, text, articleId: articleId || "" }, turnstileHeaders(turnstileToken));
     // 新留言為 pending，前台不顯示；仍併入 db 供後台/狀態轉換使用
     if (created) setDb(prev => ({ ...prev, comments: [created, ...prev.comments] }));
     return created;
@@ -187,8 +188,8 @@ export function LakeProvider({ children }) {
   }, []);
 
   // ── Payment actions（SDP-104）：建立付款回綠界表單欄位；查詢付款狀態 ──
-  const createPayment = React.useCallback(async ({ amount, message }) => {
-    return apiPost("/payments", { amount, message: message || "" });
+  const createPayment = React.useCallback(async ({ amount, message, turnstileToken }) => {
+    return apiPost("/payments", { amount, message: message || "" }, turnstileHeaders(turnstileToken));
   }, []);
 
   const getPaymentStatus = React.useCallback(async (tradeNo) => {
