@@ -1,0 +1,360 @@
+openapi: 3.0.3
+info:
+  title: LittleDuck API — SDP-190 資安基礎補強與 Cloudflare Turnstile
+  version: 0.1.0
+  description: |
+    定稿（後端 Agent 依實作與 backend/docs/swagger.yaml 核對，欄位與草稿一致）。只列本次變動的端點，皆為非破壞性變更：
+    - POST /api/v1/auth/login、POST /api/v1/comments、POST /api/v1/payments：新增選用請求標頭 X-Turnstile-Token，
+      新增錯誤回應 403 TURNSTILE_FAILED、429 RATE_LIMITED（帶 Retry-After）、503 TURNSTILE_UNAVAILABLE。
+      request body 與成功回應不變。
+    - POST /api/v1/comments：新增名稱 20 字、內容 300 字的上限（400 BAD_REQUEST）。
+    - GET /api/v1/features：對照表多一個 key turnstile（預設 false）。
+    其他全站行為（不在 paths 內）：所有回應加安全標頭；CORS 改白名單，只對 CORS_ALLOWED_ORIGINS 內的 Origin
+    回 Access-Control-Allow-Origin（回該 Origin，不再回 *），允許的請求標頭加上 X-Turnstile-Token。
+    回應沿用統一封包 {code, message, data}。
+servers:
+  - url: http://localhost:8080
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    TurnstileToken:
+      name: X-Turnstile-Token
+      in: header
+      required: false
+      description: |
+        Cloudflare Turnstile 元件產生的 token（單次有效）。功能開關 turnstile 啟用時必帶；
+        停用時一般訪客不需帶，帶有效管理員權杖且附 token 時仍會驗證（管理員預覽）。
+      schema:
+        type: string
+    OptionalBearer:
+      name: Authorization
+      in: header
+      required: false
+      description: 選用：Bearer <管理員 JWT>；有效時略過功能開關（管理員預覽），無效或過期視同訪客、不回 401
+      schema:
+        type: string
+  headers:
+    RetryAfter:
+      description: 需等待的秒數
+      schema:
+        type: integer
+        example: 540
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - BAD_REQUEST
+            - UNAUTHORIZED
+            - NOT_FOUND
+            - INTERNAL_ERROR
+            - FEATURE_DISABLED
+            - PAYMENT_UNAVAILABLE
+            - RATE_LIMITED
+            - TURNSTILE_FAILED
+            - TURNSTILE_UNAVAILABLE
+        message:
+          type: string
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+    Token:
+      type: object
+      properties:
+        token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    CommentInput:
+      type: object
+      required: [name, text]
+      properties:
+        name:
+          type: string
+          maxLength: 20
+          description: 留言者名稱；去頭尾空白後 1–20 字（Unicode 字元）
+        text:
+          type: string
+          maxLength: 300
+          description: 留言內容；去頭尾空白後 1–300 字（Unicode 字元）
+        articleId:
+          type: string
+          description: 所屬文章 id；空字串為留言板
+    Comment:
+      type: object
+      description: 既有結構，本次不變
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        date:
+          type: string
+        text:
+          type: string
+        status:
+          type: string
+          enum: [pending, visible, hidden]
+        reply:
+          type: string
+        articleId:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreatePaymentRequest:
+      type: object
+      description: 既有結構，本次不變
+      required: [amount]
+      properties:
+        amount:
+          type: integer
+        message:
+          type: string
+          maxLength: 100
+        name:
+          type: string
+          maxLength: 50
+    CreatePaymentResult:
+      type: object
+      description: 既有結構，本次不變
+      properties:
+        trade_no:
+          type: string
+        action_url:
+          type: string
+        params:
+          type: object
+          additionalProperties:
+            type: string
+  responses:
+    BadRequest:
+      description: 請求格式錯誤或欄位不合規則（BAD_REQUEST）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    TurnstileFailed:
+      description: 需要 Turnstile 驗證但未帶 token，或 siteverify 判定失敗（TURNSTILE_FAILED）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            code: TURNSTILE_FAILED
+            message: 機器人驗證未通過，請重新驗證
+    RateLimited:
+      description: 同一 IP 超過該端點的請求上限，或登入因連續失敗被封鎖（RATE_LIMITED）
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            code: RATE_LIMITED
+            message: 請求過於頻繁，請稍後再試
+    TurnstileUnavailable:
+      description: 需要 Turnstile 驗證但伺服器未設定 secret，或 siteverify 逾時／無法連線（TURNSTILE_UNAVAILABLE，fail-closed）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            code: TURNSTILE_UNAVAILABLE
+            message: 機器人驗證暫時無法使用，請稍後再試
+    Internal:
+      description: 伺服器錯誤（含讀取功能開關失敗）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+paths:
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: 後台登入
+      description: |
+        限流：每個 IP 每分鐘 10 次；同一 IP 15 分鐘內累積 5 次帳密錯誤後封鎖 15 分鐘（期間一律 429，不比對帳密）。
+        功能開關 turnstile 啟用時必帶 X-Turnstile-Token（此端點沒有管理員預覽）。
+        每次呼叫都寫一筆稽核紀錄（動作 auth.login）。
+      parameters:
+        - $ref: '#/components/parameters/TurnstileToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登入成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: SUCCESS
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Token'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: 帳號或密碼錯誤（UNAUTHORIZED），計入登入失敗次數
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          $ref: '#/components/responses/TurnstileFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/TurnstileUnavailable'
+  /api/v1/comments:
+    post:
+      tags: [comments]
+      summary: 張貼留言
+      description: |
+        限流：每個 IP 每 10 分鐘 5 次。名稱與內容去頭尾空白後檢查長度（名稱 1–20 字、內容 1–300 字）。
+        處理順序：限流 → 選用驗證 → Turnstile → 功能開關（guestbook／article_comments）與欄位檢查。
+        403 可能是 FEATURE_DISABLED（既有）或 TURNSTILE_FAILED（本次新增），以 code 區分。
+      parameters:
+        - $ref: '#/components/parameters/OptionalBearer'
+        - $ref: '#/components/parameters/TurnstileToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentInput'
+      responses:
+        '201':
+          description: 建立 pending 留言
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: SUCCESS
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Comment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: 功能已停用（FEATURE_DISABLED）或機器人驗證未通過（TURNSTILE_FAILED）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/TurnstileUnavailable'
+  /api/v1/payments:
+    post:
+      tags: [payments]
+      summary: 建立贊助付款
+      description: |
+        限流：每個 IP 每 10 分鐘 10 次。處理順序：限流 → 選用驗證 → Turnstile → 既有付款流程。
+        403 可能是 FEATURE_DISABLED（既有）或 TURNSTILE_FAILED（本次新增）；503 可能是 PAYMENT_UNAVAILABLE（既有）或 TURNSTILE_UNAVAILABLE（本次新增），以 code 區分。
+      parameters:
+        - $ref: '#/components/parameters/OptionalBearer'
+        - $ref: '#/components/parameters/TurnstileToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePaymentRequest'
+      responses:
+        '200':
+          description: 既有成功回應，本次不變
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: SUCCESS
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/CreatePaymentResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: 功能已停用（FEATURE_DISABLED）或機器人驗證未通過（TURNSTILE_FAILED）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          description: 綠界設定不完整（PAYMENT_UNAVAILABLE）或機器人驗證暫時無法使用（TURNSTILE_UNAVAILABLE）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/features:
+    get:
+      tags: [features]
+      summary: 公開讀取功能開關
+      description: 既有端點；對照表新增 key turnstile（預設 false）。
+      responses:
+        '200':
+          description: 開關對照表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: SUCCESS
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    additionalProperties:
+                      type: boolean
+                    example:
+                      sponsor: true
+                      guestbook: true
+                      article_comments: true
+                      sponsor_payment: false
+                      turnstile: false
