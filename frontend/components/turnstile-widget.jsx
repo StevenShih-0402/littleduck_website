@@ -8,15 +8,15 @@ import React from "react";
 import FeatureGate from "@/components/feature-gate";
 import { useLake } from "@/store/lake-context";
 import { FEATURES, gateMode } from "@/lib/feature-flags.mjs";
-import { normalizeSiteKey } from "@/lib/turnstile.mjs";
+import { normalizeSiteKey, turnstileBlocksSubmit } from "@/lib/turnstile.mjs";
 
 const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
-/** 表單用：Turnstile 元件是否顯示（顯示且尚無 token 時，送出按鈕應停用） */
+/** 表單用：Turnstile 是否真的啟用（啟用且尚無 token 時，送出按鈕應停用；管理員預覽不擋送出） */
 export function useTurnstileRequired() {
   const { features, featuresLoaded, adminPreview } = useLake();
   if (!featuresLoaded) return false;
-  return gateMode(features, FEATURES.TURNSTILE, adminPreview) !== "hide";
+  return turnstileBlocksSubmit(gateMode(features, FEATURES.TURNSTILE, adminPreview));
 }
 
 function readSiteKey() {

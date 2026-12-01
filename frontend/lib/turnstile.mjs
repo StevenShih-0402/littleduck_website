@@ -15,3 +15,13 @@ export function turnstileHeaders(token) {
   if (typeof token !== "string" || !token) return {};
   return { [TURNSTILE_HEADER]: token };
 }
+
+/**
+ * 缺 token 時是否要停用送出鈕：只有開關真的啟用（"show"）才擋；
+ * 管理員預覽（"preview"）與隱藏（"hide"）都不擋，與後端「停用時管理員不帶 token 放行」一致。
+ * @param {"show" | "preview" | "hide"} mode gateMode 的結果
+ * @returns {boolean}
+ */
+export function turnstileBlocksSubmit(mode) {
+  return mode === "show";
+}

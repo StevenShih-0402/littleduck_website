@@ -20,3 +20,10 @@ test("normalizeSiteKey：去空白、空值回 null", () => {
   assert.equal(normalizeSiteKey(""), null);
   assert.equal(normalizeSiteKey(undefined), null);
 });
+
+test("turnstileBlocksSubmit：只有 show 擋送出，preview／hide 不擋", async () => {
+  const { turnstileBlocksSubmit } = await import("./turnstile.mjs");
+  assert.equal(turnstileBlocksSubmit("show"), true);
+  assert.equal(turnstileBlocksSubmit("preview"), false);
+  assert.equal(turnstileBlocksSubmit("hide"), false);
+});
