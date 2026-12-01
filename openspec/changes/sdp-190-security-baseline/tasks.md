@@ -46,6 +46,8 @@
 - [x] 7.4 [FE] 在 `guest-page.jsx`、`article-page.jsx`、`sponsor-fab.jsx`、`admin-shell.jsx` 嵌入元件：元件顯示且尚無 token 時停用送出按鈕，每次送出後重設；在 `design-sync/manifest.json` 為這四個檔案與 `store/lake-context.jsx` 追加 SDP-190 的 `deviations`。驗證：`npm run test:design`、`npm run lint`、`npm run typecheck` 通過；`turnstile` 停用時 `curl -s localhost:3100/guest` 的 HTML 不含 `challenges.cloudflare.com/turnstile` — guest-page、article-page、sponsor-fab、admin-shell 嵌入 TurnstileWidget（無 token 停用送出、送出後重設），manifest 追加 5 筆 SDP-190 deviations；停用時 /guest HTML 不含 turnstile 腳本
 - [x] 7.5 [FE] 前端整體檢查。驗證：在 `frontend/` 跑 `npm ci`、`npm run lint`、`npm run typecheck`、`npm run test:design`、`npm run build`、`npm audit --audit-level=high` 全過，並跑 design 觀察點第 14–17 點 — npm ci、lint、typecheck、test:design（48 支）、build、audit（high 以上無）全過，觀察點 14–17 符合
 
+- [x] 7.6 [FE] 退回修正：管理員預覽（turnstile 停用）時不因缺 token 停用送出鈕。新增純函式 `turnstileBlocksSubmit(mode)`，`useTurnstileRequired` 只在 gateMode 為 show 時回 true；同步更新 bot-verification 規格。驗證：`npm run test:design` 涵蓋 show／preview／hide、lint、typecheck、build 通過 — 新增 turnstileBlocksSubmit 與測試
+
 ## Workflow follow-up
 
 - user 在 Production 部署前於後端 `.env` 設 `CORS_ALLOWED_ORIGINS`（見 proposal「部署前置」）。

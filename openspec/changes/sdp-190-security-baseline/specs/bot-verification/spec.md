@@ -46,7 +46,7 @@
 - **THEN** 回傳 503、錯誤碼 `TURNSTILE_UNAVAILABLE`
 
 ### Requirement: 前台表單嵌入 Turnstile
-前台 SHALL 在留言板投書、文章留言、贊助視窗、後台登入四處表單，依功能開關 `turnstile` 的顯示模式（見 `feature-flags`「前台依開關顯示操作區塊」）嵌入 Turnstile 驗證元件：啟用時顯示；停用時一般瀏覽者看不到，管理員預覽時顯示並標示「停用中・預覽」。元件顯示時，取得 token 前送出按鈕 MUST 為停用狀態；送出時 MUST 以請求標頭 `X-Turnstile-Token` 帶上 token；每次送出後（不論成敗）MUST 重設元件，不重複使用 token。site key MUST 於執行期由前端伺服器環境變數 `TURNSTILE_SITE_KEY` 經 `/runtime-config.js` 注入；元件需要顯示但沒有 site key 時 MUST 顯示「機器人驗證未設定」並維持送出按鈕停用。Turnstile 腳本 MUST 只在元件需要顯示時才載入。
+前台 SHALL 在留言板投書、文章留言、贊助視窗、後台登入四處表單，依功能開關 `turnstile` 的顯示模式（見 `feature-flags`「前台依開關顯示操作區塊」）嵌入 Turnstile 驗證元件。開關啟用時，取得 token 前送出按鈕 MUST 為停用；送出時 MUST 以請求標頭 `X-Turnstile-Token` 帶上 token；每次送出後（不論成敗）MUST 重設元件，不重複使用 token。site key MUST 於執行期由前端伺服器環境變數 `TURNSTILE_SITE_KEY` 經 `/runtime-config.js` 注入。Turnstile 腳本 MUST 只在元件需要顯示時才載入。管理員預覽與缺 site key 的行為見下列情境。
 
 #### Scenario: 開關停用時表單照舊
 - **WHEN** `turnstile` 停用，一般瀏覽者開啟留言板
@@ -63,3 +63,7 @@
 #### Scenario: 未設定 site key
 - **WHEN** `turnstile` 啟用但前端未設定 `TURNSTILE_SITE_KEY`
 - **THEN** 表單顯示「機器人驗證未設定」，送出按鈕停用
+
+#### Scenario: 停用時管理員預覽不擋送出
+- **WHEN** `turnstile` 停用，管理員在前台預覽留言表單（不論有無 `TURNSTILE_SITE_KEY`）
+- **THEN** 表單顯示 Turnstile 元件（或「機器人驗證未設定」），標示「停用中・預覽」，送出按鈕不因缺 token 停用；有 token 時仍以 `X-Turnstile-Token` 帶上

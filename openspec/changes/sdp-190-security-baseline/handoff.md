@@ -15,7 +15,7 @@
 - **最後完成**：PR 前審查
 - **下一步**：Teshima 收尾
 - **暫停原因**：無
-- **更新**：主對話 — 2026-12-01 10:28
+- **更新**：主對話 — 2026-12-01 11:35
 
 ---
 
@@ -103,3 +103,69 @@
 - **核對**：tasks.md 無未勾選項；worktree 乾淨且與 origin 一致；前後端 WIP commit 無越界；proposal.md 僅有主對話的提案 commit；無 `openspec/spec-sync.yaml`，規格免同步不適用。
 - **風險**：整體高風險（middleware／model／auth／payment 檔案命中）；真實 Cloudflare siteverify 與 Turnstile 元件畫面本機未驗，需 Staging 管理員預覽實測；Production 部署前須設 `CORS_ALLOWED_ORIGINS`；CSP 保留 `'unsafe-inline'`。
 - **退回**：無
+
+
+---
+
+## integrator（teshima）— 收尾
+
+- **重切前 SHA（OLD）**：`dc37431fc2eca3317023e65ee8d837c4b617149d`
+- **重切起點（FROM）**：`a0a17035ee5cdb58078af3262fcc36bc1aea85c2`（merge-base，尚無 PR）
+- **重切後 commit**：
+  - `72259ef` feat(api): 後端安全基線
+  - `9a77d8a` feat(web): 前台安全標頭、CSP 與 Turnstile 驗證元件
+  - `70a3b6f` docs(openspec): 提案、規格、任務與交接紀錄
+- **tree 比對**：`git diff OLD HEAD` 為空
+- **PR**：https://github.com/StevenShih-0402/littleduck_website/pull/25
+- **附進 PR 的 review.md 備註**：3 條
+- **風險**：整體高風險；真實 Turnstile／siteverify 需 Staging 管理員預覽實測；Production 前須設 `CORS_ALLOWED_ORIGINS`；PR 備註 #1 管理員預覽在預設狀態下表單送出鈕停用。
+- **收尾 HEAD**：`70a3b6fb8815bdc78a119edcc5e3b0680b4f0ca3`
+
+---
+
+## 主對話 — 退回前端（第 1 次）— 2026-12-01 11:30
+
+- **來源**：第 8 步高風險審批，user 要求先修改（對應 review.md 第 1 輪 #1、第 2 輪 #1）
+- **退回對象**：前端（fujimori），前端累計第 1 次
+- **原因**：turnstile 停用（預設）且未設 TURNSTILE_SITE_KEY 時，管理員在同一分頁的前台 gateMode 為 preview → useTurnstileRequired() 回 true → 留言板、文章留言、贊助送出鈕永遠停用，SDP-149 管理員預覽無法使用。後端在開關停用時本就放行不帶 token 的管理員請求。bot-verification 規格「元件需要顯示但沒有 site key 時維持送出按鈕停用」與 design Goals「合併後不擋任何表單」矛盾，user 決定以 design Goal 為準。
+- **要求**：只有 turnstile 開關真的啟用（mode 為 show）時才因缺 token 停用送出鈕；管理員預覽時元件照常顯示（有 token 就帶上），但不擋送出。同步修正 specs/bot-verification/spec.md 的對應敘述與 Scenario。
+
+---
+
+## frontend（fujimori）— 退回修正（第 1 次）
+
+- **做了什麼**：新增純函式 `turnstileBlocksSubmit(mode)`（`lib/turnstile.mjs`），`useTurnstileRequired` 改為只在 gateMode 為 show 時回 true；preview 時元件照常顯示、有 token 就帶上，但不擋送出（無 site key 也一樣顯示「機器人驗證未設定」不擋送出）。admin-shell 登入頁未登入故 adminPreview 為 false，只會是 show／hide，行為不變且共用同一判斷。`specs/bot-verification/spec.md` 修改「前台表單嵌入 Turnstile」敘述與「未設定 site key」，新增 Scenario「停用時管理員預覽不擋送出」；tasks.md 新增 7.6 [FE]。
+- **檢查**：lint 0 error（9 個既有 img 警告）、typecheck、test:design 49/49、build 通過。
+- **未完成／mock**：無。真實 Turnstile 畫面仍需 Staging 管理員預覽實測。
+
+
+---
+
+## integrator（teshima）— 檢查退回
+
+- **退回：第 2 次**（前端累計；前一次為主對話第 8 步審批退回第 1 次）
+- **退回對象**：前端 Agent（fujimori）
+- **原因**：前端修正（1cdf677）把 `specs/bot-verification/spec.md`「前台表單嵌入 Turnstile」requirement 本文由 410 字加長到 528 字，`openspec validate sdp-190-security-baseline --strict` 出現 WARNING（Requirement text is very long (>500 characters)）並以 exit 1 失敗；修正前的版本此項通過。
+- **重現**：`openspec validate sdp-190-security-baseline --strict; echo $?`（目前為 1）。要求：把「管理員預覽不擋送出」等細節移到 Scenario，requirement 本文縮到 500 字內，語意不變。
+- **其餘檢查皆通過**：後端 gofmt／vet／`go test -count=1 ./...`；前端 lint 0 error、typecheck、test:design 49/49、build、audit exit 0；`openspec validate --specs` 26 passed；執行驗證專案通用 3 點與本次專屬 17 點全數符合預期（本機無 jq，4–9 改以 python 解析 JSON，結果 false／true／TURNSTILE_FAILED／TURNSTILE_UNAVAILABLE／false／BAD_REQUEST）；服務與容器已停止；無截圖觀察點；變異測試略過（CLAUDE.md 未設定）。
+
+
+---
+
+## fujimori — 退回第 2 次修正（2026-12-01）
+
+- 採納：specs/bot-verification/spec.md「前台表單嵌入 Turnstile」requirement 本文縮至 348 字；管理員預覽不擋送出、缺 site key 行為已由既有 Scenario（「未設定 site key」「停用時管理員預覽不擋送出」）涵蓋，語意不變。
+- 驗證：`openspec validate sdp-190-security-baseline --strict` exit 0。前端程式碼未動。
+
+
+---
+
+## integrator（teshima）— 檢查通過（第 2 輪，退回修正後）
+
+- **範圍**：db9e80c 只改 `specs/bot-verification/spec.md` 與 `handoff.md`，`git diff --name-only 1cdf677 HEAD` 無前後端程式碼；程式碼相關項目以重跑的快速項目加上上一輪完整結果為準。
+- **本輪實際執行**：`openspec validate sdp-190-security-baseline --strict` exit 0；`openspec validate --specs` 26 passed；後端 `gofmt -l .` 無輸出、`go vet ./...` 通過、`go test -count=1 ./...` 全過；前端 `npm run lint` 0 error（9 個既有 `<img>` 警告）、`npm run typecheck` 通過、`npm run test:design` 49/49。
+- **沿用上一輪（程式碼未變）**：前端 `npm run build`、`npm audit --audit-level=high`（exit 0）；執行驗證專案通用 3 點與本次專屬 17 點全數符合（見前一節「檢查退回」），本輪不重跑。無截圖觀察點。
+- **變異測試**：略過（CLAUDE.md 未設定變異測試）。
+- **核對**：tasks.md 無未勾選項；worktree 乾淨且與 origin 一致；無 `openspec/spec-sync.yaml`，規格免同步不適用。
+- **風險**：整體高風險；真實 Turnstile／siteverify 需 Staging 管理員預覽實測；Production 前須設 `CORS_ALLOWED_ORIGINS`；CSP 保留 `'unsafe-inline'`。
+- **退回**：無（累計：前端 2 次）
