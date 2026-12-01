@@ -11,9 +11,9 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | pr-checking | awaiting-approval | archived -->
-- **最後完成**：PR 前審查
-- **下一步**：Teshima 收尾
+- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | pr-checking | awaiting-approval | archived -->
+- **最後完成**：integrator 收尾（開 PR）
+- **下一步**：PR 中檢查
 - **暫停原因**：無
 - **更新**：主對話 — 2026-12-01 11:35
 
@@ -169,3 +169,18 @@
 - **核對**：tasks.md 無未勾選項；worktree 乾淨且與 origin 一致；無 `openspec/spec-sync.yaml`，規格免同步不適用。
 - **風險**：整體高風險；真實 Turnstile／siteverify 需 Staging 管理員預覽實測；Production 前須設 `CORS_ALLOWED_ORIGINS`；CSP 保留 `'unsafe-inline'`。
 - **退回**：無（累計：前端 2 次）
+
+---
+
+## integrator（teshima）— 收尾（第 2 次）
+
+- **重切前 SHA（OLD）**：`e59fb1f5d5953080cc176323764580a1dafa4282`
+- **重切起點（FROM）**：`70a3b6fb8815bdc78a119edcc5e3b0680b4f0ca3`（上次收尾 HEAD）
+- **重切後 commit**：
+  - `b0d75b9` fix(web): 管理員預覽時不因缺 Turnstile token 停用送出鈕（SDP-190）
+  - `328204c` docs(openspec): SDP-190 預覽不擋送出的規格修正、任務與 PR 前審查第 3 輪紀錄
+- **tree 比對**：`git diff OLD HEAD` 為空
+- **PR**：https://github.com/StevenShih-0402/littleduck_website/pull/25（已更新內文）
+- **附進 PR 的 review.md 備註**：第 3 輪 1 條（預覽無 token 可送出）
+- **風險**：整體高風險；真實 Turnstile／siteverify 需 Staging 管理員預覽實測；預覽無 token 也能送出，試送須等元件顯示驗證通過。
+- **收尾 HEAD**：`328204c8cedf8037a7f87288df596e9e0a41b834`
