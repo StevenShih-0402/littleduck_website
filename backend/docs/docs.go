@@ -435,6 +435,12 @@ const docTemplate = `{
                 "summary": "後台登入",
                 "parameters": [
                     {
+                        "type": "string",
+                        "description": "Cloudflare Turnstile token；功能開關 turnstile 啟用時必帶",
+                        "name": "X-Turnstile-Token",
+                        "in": "header"
+                    },
+                    {
                         "description": "管理員帳密",
                         "name": "body",
                         "in": "body",
@@ -471,6 +477,24 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "機器人驗證未通過或缺少 token（TURNSTILE_FAILED）",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "429": {
+                        "description": "請求過於頻繁或登入失敗過多遭封鎖（RATE_LIMITED），帶 Retry-After",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "503": {
+                        "description": "無法完成機器人驗證（TURNSTILE_UNAVAILABLE）",
                         "schema": {
                             "$ref": "#/definitions/response.Envelope"
                         }
@@ -521,7 +545,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "訪客張貼留言，建立為待審核（pending）狀態。對應功能開關（留言板 guestbook／文章留言 article_comments）停用時回 403 FEATURE_DISABLED。\n可選帶管理員 Authorization: Bearer；權杖有效時略過功能開關（管理員預覽），無效或過期的權杖視同訪客、不回 401。",
+                "description": "訪客張貼留言，建立為待審核（pending）狀態；名稱與內容會先去除頭尾空白，名稱上限 20 字、內容上限 300 字（以 Unicode 字元計）。對應功能開關（留言板 guestbook／文章留言 article_comments）停用時回 403 FEATURE_DISABLED。\n可選帶管理員 Authorization: Bearer；權杖有效時略過功能開關（管理員預覽），無效或過期的權杖視同訪客、不回 401。",
                 "consumes": [
                     "application/json"
                 ],
@@ -537,6 +561,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "選用：Bearer \u003c管理員 JWT\u003e",
                         "name": "Authorization",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Cloudflare Turnstile token；功能開關 turnstile 啟用時必帶（停用時管理員帶 token 仍會驗證）",
+                        "name": "X-Turnstile-Token",
                         "in": "header"
                     },
                     {
@@ -569,19 +599,31 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "格式錯誤、名稱或內容為空，或名稱超過 20 字、內容超過 300 字（BAD_REQUEST）",
                         "schema": {
                             "$ref": "#/definitions/response.Envelope"
                         }
                     },
                     "403": {
-                        "description": "功能已停用（FEATURE_DISABLED）",
+                        "description": "功能已停用（FEATURE_DISABLED）或機器人驗證未通過（TURNSTILE_FAILED）",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "429": {
+                        "description": "請求過於頻繁（RATE_LIMITED），帶 Retry-After",
                         "schema": {
                             "$ref": "#/definitions/response.Envelope"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "503": {
+                        "description": "無法完成機器人驗證（TURNSTILE_UNAVAILABLE）",
                         "schema": {
                             "$ref": "#/definitions/response.Envelope"
                         }
@@ -913,6 +955,12 @@ const docTemplate = `{
                         "in": "header"
                     },
                     {
+                        "type": "string",
+                        "description": "Cloudflare Turnstile token；功能開關 turnstile 啟用時必帶（停用時管理員帶 token 仍會驗證）",
+                        "name": "X-Turnstile-Token",
+                        "in": "header"
+                    },
+                    {
                         "description": "贊助內容",
                         "name": "body",
                         "in": "body",
@@ -948,7 +996,13 @@ const docTemplate = `{
                         }
                     },
                     "403": {
-                        "description": "功能已停用（FEATURE_DISABLED）",
+                        "description": "功能已停用（FEATURE_DISABLED）或機器人驗證未通過（TURNSTILE_FAILED）",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "429": {
+                        "description": "請求過於頻繁（RATE_LIMITED），帶 Retry-After",
                         "schema": {
                             "$ref": "#/definitions/response.Envelope"
                         }
@@ -960,7 +1014,7 @@ const docTemplate = `{
                         }
                     },
                     "503": {
-                        "description": "綠界設定不完整（PAYMENT_UNAVAILABLE）",
+                        "description": "綠界設定不完整（PAYMENT_UNAVAILABLE）或無法完成機器人驗證（TURNSTILE_UNAVAILABLE）",
                         "schema": {
                             "$ref": "#/definitions/response.Envelope"
                         }

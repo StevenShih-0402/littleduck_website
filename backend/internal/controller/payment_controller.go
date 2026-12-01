@@ -34,12 +34,14 @@ func NewPaymentController(svc service.PaymentService) *PaymentController {
 //	@Accept			json
 //	@Produce		json
 //	@Param			Authorization	header		string					false	"選用：Bearer <管理員 JWT>"
+//	@Param			X-Turnstile-Token	header	string				false	"Cloudflare Turnstile token；功能開關 turnstile 啟用時必帶（停用時管理員帶 token 仍會驗證）"
 //	@Param			body			body		service.PaymentInput	true	"贊助內容"
 //	@Success		200				{object}	response.Envelope{data=service.CreatePaymentView}
 //	@Failure		400				{object}	response.Envelope
-//	@Failure		403				{object}	response.Envelope	"功能已停用（FEATURE_DISABLED）"
+//	@Failure		403				{object}	response.Envelope	"功能已停用（FEATURE_DISABLED）或機器人驗證未通過（TURNSTILE_FAILED）"
+//	@Failure		429				{object}	response.Envelope	"請求過於頻繁（RATE_LIMITED），帶 Retry-After"
 //	@Failure		500				{object}	response.Envelope
-//	@Failure		503				{object}	response.Envelope	"綠界設定不完整（PAYMENT_UNAVAILABLE）"
+//	@Failure		503				{object}	response.Envelope	"綠界設定不完整（PAYMENT_UNAVAILABLE）或無法完成機器人驗證（TURNSTILE_UNAVAILABLE）"
 //	@Router			/api/v1/payments [post]
 func (ctrl *PaymentController) Create(c *gin.Context) {
 	var in service.PaymentInput

@@ -6,6 +6,7 @@ package controller
 import (
 	"github.com/gin-gonic/gin"
 
+	"littleduck-backend/internal/middleware"
 	"littleduck-backend/internal/pkg/apperror"
 	"littleduck-backend/internal/pkg/response"
 	"littleduck-backend/internal/service/auth"
@@ -34,10 +35,14 @@ type loginRequest struct {
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
+//	@Param			X-Turnstile-Token	header	string			false	"Cloudflare Turnstile token；功能開關 turnstile 啟用時必帶"
 //	@Param			body	body		loginRequest	true	"管理員帳密"
 //	@Success		200		{object}	response.Envelope{data=auth.Token}
 //	@Failure		400		{object}	response.Envelope
 //	@Failure		401		{object}	response.Envelope
+//	@Failure		403		{object}	response.Envelope	"機器人驗證未通過或缺少 token（TURNSTILE_FAILED）"
+//	@Failure		429		{object}	response.Envelope	"請求過於頻繁或登入失敗過多遭封鎖（RATE_LIMITED），帶 Retry-After"
+//	@Failure		503		{object}	response.Envelope	"無法完成機器人驗證（TURNSTILE_UNAVAILABLE）"
 //	@Router			/api/v1/auth/login [post]
 func (ctrl *AuthController) Login(c *gin.Context) {
 	var req loginRequest
@@ -45,6 +50,8 @@ func (ctrl *AuthController) Login(c *gin.Context) {
 		_ = c.Error(apperror.BadRequest("請提供帳號與密碼"))
 		return
 	}
+	// 供登入稽核記錄嘗試的帳號（只放帳號，不放密碼）
+	c.Set(middleware.ContextKeyAuditActor, req.Username)
 	token, err := ctrl.svc.Login(req.Username, req.Password)
 	if err != nil {
 		_ = c.Error(err)

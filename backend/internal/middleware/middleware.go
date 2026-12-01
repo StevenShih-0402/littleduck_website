@@ -1,10 +1,11 @@
 // backend/internal/middleware/middleware.go
-// Gin middleware 集合：request logger、panic recovery、統一 error handler 與 CORS
+// Gin middleware 集合：request logger、panic recovery、統一 error handler、CORS 白名單與安全標頭
 
 package middleware
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -77,16 +78,41 @@ func ErrorHandler(log *zap.Logger) gin.HandlerFunc {
 	}
 }
 
-// CORS 允許跨來源請求（骨架階段全開，正式部署時再收斂 origin 白名單）
-func CORS() gin.HandlerFunc {
+// CORS 只對白名單內的 Origin 回傳 CORS 標頭（回該 Origin 本身並帶 Vary: Origin，不回 *）；
+// OPTIONS 預檢一律 204；沒有 Origin 的請求（伺服器對伺服器、curl）照常處理
+func CORS(allowedOrigins []string) gin.HandlerFunc {
+	allowed := make(map[string]struct{}, len(allowedOrigins))
+	for _, o := range allowedOrigins {
+		allowed[o] = struct{}{}
+	}
 	return func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", "*")
-		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		c.Writer.Header().Add("Vary", "Origin")
+		if origin := c.GetHeader("Origin"); origin != "" {
+			if _, ok := allowed[origin]; ok {
+				c.Header("Access-Control-Allow-Origin", origin)
+				c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+				c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Turnstile-Token")
+			}
+		}
 
 		if c.Request.Method == http.MethodOptions {
 			c.AbortWithStatus(http.StatusNoContent)
 			return
+		}
+		c.Next()
+	}
+}
+
+// SecurityHeaders 對所有回應加安全標頭；/swagger/ 以外另加限制性 CSP（Swagger UI 需要載入腳本）
+func SecurityHeaders() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		h := c.Writer.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		h.Set("Strict-Transport-Security", "max-age=31536000")
+		if !strings.HasPrefix(c.Request.URL.Path, "/swagger/") {
+			h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 		}
 		c.Next()
 	}

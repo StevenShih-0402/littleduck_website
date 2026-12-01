@@ -18,6 +18,7 @@ const (
 	FeatureGuestbook       = "guestbook"
 	FeatureArticleComments = "article_comments"
 	FeatureSponsorPayment  = "sponsor_payment"
+	FeatureTurnstile       = "turnstile"
 )
 
 // FeatureDef 開關登記表的一列；名稱與說明放程式碼，不入庫
@@ -34,6 +35,7 @@ var featureRegistry = []FeatureDef{
 	{Key: FeatureGuestbook, Name: "留言板投書", Description: "留言板頁面的投書表單（已公開的留言照常顯示）", Default: true},
 	{Key: FeatureArticleComments, Name: "文章留言", Description: "文章頁底部的留言表單（已公開的留言照常顯示）", Default: true},
 	{Key: FeatureSponsorPayment, Name: "贊助付款（綠界）", Description: "贊助視窗改走綠界真實付款；需與『贊助按鈕』同時啟用", Default: false},
+	{Key: FeatureTurnstile, Name: "機器人驗證（Turnstile）", Description: "留言板投書、文章留言、贊助視窗與後台登入需通過 Cloudflare Turnstile；啟用前先以管理員預覽試送一次，確認金鑰設定正確", Default: false},
 }
 
 // FeatureView 後台清單的單筆開關（登記表資訊 + 目前狀態）

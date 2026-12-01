@@ -64,10 +64,43 @@ backend/
 | `ECPAY_ENV` | — | `stage` | 綠界環境：`stage` / `production`（只有 `production` 送往正式環境，其餘一律測試環境） |
 | `ECPAY_RETURN_URL` | — | — | 綠界 server-to-server 付款結果通知網址（需為綠界可連線的對外網址，如 `https://<api 主機>/api/v1/payments/ecpay/callback`）；設定不完整時建立付款回 503 |
 | `ECPAY_CLIENT_BACK_URL` | — | — | 付款後導回前台的網址（如 `https://<web 主機>/sponsor/result`），後端會附上 `?trade_no=<交易編號>`；設定不完整時建立付款回 503 |
+| `CORS_ALLOWED_ORIGINS` | — | `http://localhost:3000,http://localhost:3100` | CORS 白名單，逗號分隔（去空白與結尾斜線）。**Production 部署前必設為前台正式網址**；`GIN_MODE=release` 仍是預設清單時啟動寫一筆 warn 日誌 |
+| `TRUSTED_PROXIES` | — | `127.0.0.1/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | 信任的反向代理 IP／CIDR，逗號分隔；只有這些連線端才採用 `X-Forwarded-For`／`X-Real-IP` 決定用戶端 IP；無法解析時啟動失敗 |
+| `TURNSTILE_SECRET_KEY` | — | — | Cloudflare Turnstile 伺服器端 secret；未設時開關 `turnstile` 啟用後相關端點回 503 `TURNSTILE_UNAVAILABLE` |
 
 綠界的正式特店代號、HashKey、HashIV 與 Staging／Production 的對外網址**只放各環境部署時的 `.env`**，不寫進版控；`docker-compose.yml` 預設值只有綠界官方文件公開的測試特店與本機網址。管理員預覽（帶有效管理員 JWT）建立的是**真實訂單**：連到正式環境時會真的向信用卡扣款，預覽請在 stage 環境進行。
 
 缺少必要變數時服務啟動即失敗（fail-fast）並列出全部缺漏項。
+
+## 資安防護與 Cloudflare Turnstile
+
+- **CORS 白名單**：只對 `CORS_ALLOWED_ORIGINS` 內的 Origin 回 `Access-Control-Allow-Origin`（回該 Origin，不回 `*`）。**Production 部署前必須設定**，否則前台跨網域的 API 呼叫會被瀏覽器擋下。
+- **用戶端 IP**：只有直接連線端在 `TRUSTED_PROXIES` 內才採用 `X-Forwarded-For`／`X-Real-IP`（從右側起取第一個非信任位址）。限流、登入防護與稽核都用這個 IP。
+- **限流**（依 IP，固定視窗、放記憶體，重啟歸零）：`POST /auth/login` 每分鐘 10 次、`POST /comments` 每 10 分鐘 5 次、`POST /payments` 每 10 分鐘 10 次；超過回 429 `RATE_LIMITED` 並帶 `Retry-After`。
+- **登入暴力破解防護**：同一 IP 15 分鐘內 5 次 401 就封鎖 15 分鐘（封鎖期間回 429，不比對帳密）；登入成功清除計數。
+- **稽核紀錄**：登入嘗試與管理員的寫入／刪除寫入資料表 `audit_logs`（只新增，不含密碼、JWT、Turnstile token）；沒有對外查詢 API，用資料庫查詢。
+- **安全標頭**：所有回應帶 `X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Strict-Transport-Security`；`/swagger/` 以外另帶 `Content-Security-Policy`。
+
+### Turnstile 啟用步驟
+
+功能開關 `turnstile` 預設**停用**。啟用順序如下，請勿跳步：
+
+1. 在 Cloudflare 建立 Turnstile widget，取得 site key 與 secret key。
+2. 後端 `.env` 設 `TURNSTILE_SECRET_KEY`，前端 `.env` 設 `TURNSTILE_SITE_KEY`，重啟兩端。
+3. 以管理員登入後台，在前台（同一分頁）以**管理員預覽**到留言板試送一則留言；預覽會實際呼叫 siteverify，通過才代表金鑰正確（預覽送出的資料會寫進真實資料庫，試用後自行清理）。
+4. 到後台「功能開關」啟用 `turnstile`。
+
+啟用後 `POST /auth/login`、`/comments`、`/payments` 需帶 `X-Turnstile-Token`：缺少或驗證失敗回 403 `TURNSTILE_FAILED`；secret 未設定、siteverify 逾時或無法連線回 503 `TURNSTILE_UNAVAILABLE`（fail-closed）。
+
+### 被鎖在後台外的復原
+
+若金鑰設錯就啟用，`turnstile` 啟用後連管理員也無法登入關掉開關。直接在資料庫停用即可（立即生效，不必重啟）：
+
+```sql
+UPDATE feature_flags SET enabled = false WHERE key = 'turnstile';
+```
+
+本機 compose 範例：`docker compose exec db psql -U littleduck -d littleduck -c "UPDATE feature_flags SET enabled = false WHERE key = 'turnstile';"`
 
 ## 啟動方式
 

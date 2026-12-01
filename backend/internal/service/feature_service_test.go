@@ -93,8 +93,8 @@ func TestFeaturePublicMap_UsesDBValuesAndDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PublicMap 應成功: %v", err)
 	}
-	if len(m) != 4 {
-		t.Fatalf("應有 4 個 key，得到 %v", m)
+	if len(m) != 5 {
+		t.Fatalf("應有 5 個 key，得到 %v", m)
 	}
 	if m[FeatureGuestbook] {
 		t.Error("guestbook 應為 false（取 DB 值）")
@@ -104,6 +104,9 @@ func TestFeaturePublicMap_UsesDBValuesAndDefaults(t *testing.T) {
 	}
 	if m[FeatureSponsorPayment] {
 		t.Error("sponsor_payment 缺 DB 列時應回預設值 false")
+	}
+	if v, ok := m[FeatureTurnstile]; !ok || v {
+		t.Errorf("PublicMap 應含 turnstile 且預設停用，得到 %v", m)
 	}
 }
 
@@ -144,7 +147,7 @@ func TestFeatureList_FollowsRegistryOrderWithMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List 應成功: %v", err)
 	}
-	wantKeys := []string{FeatureSponsor, FeatureGuestbook, FeatureArticleComments, FeatureSponsorPayment}
+	wantKeys := []string{FeatureSponsor, FeatureGuestbook, FeatureArticleComments, FeatureSponsorPayment, FeatureTurnstile}
 	if len(list) != len(wantKeys) {
 		t.Fatalf("長度應為 %d，得到 %d", len(wantKeys), len(list))
 	}
@@ -290,8 +293,8 @@ func TestFeatureEnsureDefaults_CreatesMissingOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureDefaults 應成功: %v", err)
 	}
-	if len(repo.created) != 3 {
-		t.Fatalf("應只補 3 個缺漏 key，得到 %v", repo.created)
+	if len(repo.created) != 4 {
+		t.Fatalf("應只補 4 個缺漏 key，得到 %v", repo.created)
 	}
 	if repo.rows[FeatureGuestbook].Enabled {
 		t.Error("既有 guestbook=false 不得被覆寫")
@@ -350,5 +353,37 @@ func TestFeatureEnsureDefaults_EmptyDBCreatesSponsorPaymentOff(t *testing.T) {
 	}
 	if !repo.rows[FeatureSponsor].Enabled || !repo.rows[FeatureGuestbook].Enabled || !repo.rows[FeatureArticleComments].Enabled {
 		t.Error("其他三個 key 應為 true")
+	}
+}
+
+func TestFeatureEnsureDefaults_ExistingDBGetsTurnstileOffAndKeepsOthers(t *testing.T) {
+	// Arrange：本變更之前的既有資料庫——guestbook 被停用、sponsor 啟用，沒有 turnstile
+	repo := newMockFeatureRepo(
+		model.FeatureFlag{Key: FeatureGuestbook, Enabled: false},
+		model.FeatureFlag{Key: FeatureSponsor, Enabled: true},
+	)
+	svc := NewFeatureService(repo)
+
+	// Act
+	if err := svc.EnsureDefaults(); err != nil {
+		t.Fatalf("EnsureDefaults 應成功: %v", err)
+	}
+
+	// Assert
+	if row := repo.rows[FeatureTurnstile]; row == nil || row.Enabled {
+		t.Errorf("turnstile 應以停用建立，得到 %+v", row)
+	}
+	if repo.rows[FeatureGuestbook].Enabled || !repo.rows[FeatureSponsor].Enabled {
+		t.Error("既有開關狀態不得改變")
+	}
+}
+
+func TestFeatureIsEnabled_TurnstileDefaultsOff(t *testing.T) {
+	svc := NewFeatureService(newMockFeatureRepo())
+
+	on, err := svc.IsEnabled(FeatureTurnstile)
+
+	if err != nil || on {
+		t.Errorf("turnstile 缺 DB 列時應為停用，得到 %v / %v", on, err)
 	}
 }

@@ -5,6 +5,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -64,6 +65,22 @@ func (c ECPayConfig) Configured() bool {
 		c.ReturnURL != "" && c.ClientBackURL != ""
 }
 
+// 安全相關預設值
+var (
+	// defaultCORSOrigins 未設定 CORS_ALLOWED_ORIGINS 時的本機開發來源
+	defaultCORSOrigins = []string{"http://localhost:3000", "http://localhost:3100"}
+	// defaultTrustedProxies 未設定 TRUSTED_PROXIES 時信任的私有網段（容器不對外開埠，只有同主機網路能連到）
+	defaultTrustedProxies = []string{"127.0.0.1/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}
+)
+
+// SecurityConfig 資安相關組態
+type SecurityConfig struct {
+	CORSAllowedOrigins []string // CORS_ALLOWED_ORIGINS：逗號分隔，未設時為本機開發來源
+	CORSIsDefault      bool     // 是否使用預設來源清單（供 release 模式啟動警告）
+	TrustedProxies     []string // TRUSTED_PROXIES：逗號分隔 IP／CIDR，未設時為私有網段
+	TurnstileSecret    string   // TURNSTILE_SECRET_KEY（選填）：Cloudflare Turnstile 伺服器端 secret
+}
+
 // Config 全部組態的彙總 struct，於啟動時載入一次後注入各層
 type Config struct {
 	Server ServerConfig
@@ -71,6 +88,8 @@ type Config struct {
 	Log    LogConfig
 	Auth   AuthConfig
 	ECPay  ECPayConfig
+
+	Security SecurityConfig
 }
 
 // requiredVars 啟動時必須存在的環境變數
@@ -90,7 +109,13 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
+	security, err := loadSecurity()
+	if err != nil {
+		return nil, err
+	}
+
 	return &Config{
+		Security: security,
 		Server: ServerConfig{
 			Port:    getEnv("PORT", "8080"),
 			GinMode: getEnv("GIN_MODE", "debug"),
@@ -122,6 +147,57 @@ func Load() (*Config, error) {
 			ClientBackURL: os.Getenv("ECPAY_CLIENT_BACK_URL"),
 		},
 	}, nil
+}
+
+// loadSecurity 讀取資安組態；TRUSTED_PROXIES 含無法解析的項目時回傳錯誤（fail-fast）
+func loadSecurity() (SecurityConfig, error) {
+	origins := splitList(os.Getenv("CORS_ALLOWED_ORIGINS"))
+	for i, o := range origins {
+		origins[i] = strings.TrimRight(o, "/")
+	}
+	isDefault := len(origins) == 0
+	if isDefault {
+		origins = append([]string(nil), defaultCORSOrigins...)
+	}
+
+	proxies := splitList(os.Getenv("TRUSTED_PROXIES"))
+	if len(proxies) == 0 {
+		proxies = append([]string(nil), defaultTrustedProxies...)
+	}
+	for _, p := range proxies {
+		if err := validateIPOrCIDR(p); err != nil {
+			return SecurityConfig{}, fmt.Errorf("TRUSTED_PROXIES 含無法解析的項目 %q（需為 IP 或 CIDR）", p)
+		}
+	}
+
+	return SecurityConfig{
+		CORSAllowedOrigins: origins,
+		CORSIsDefault:      isDefault,
+		TrustedProxies:     proxies,
+		TurnstileSecret:    os.Getenv("TURNSTILE_SECRET_KEY"),
+	}, nil
+}
+
+// splitList 以逗號切分並去除空白與空項目
+func splitList(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if v := strings.TrimSpace(part); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// validateIPOrCIDR 檢查字串是否為合法 IP 或 CIDR
+func validateIPOrCIDR(v string) error {
+	if _, _, err := net.ParseCIDR(v); err == nil {
+		return nil
+	}
+	if net.ParseIP(v) != nil {
+		return nil
+	}
+	return fmt.Errorf("invalid")
 }
 
 // validateRequired 檢查必要變數，一次回報全部缺漏項
