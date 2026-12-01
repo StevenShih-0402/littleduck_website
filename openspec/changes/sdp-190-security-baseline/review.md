@@ -55,3 +55,25 @@
 | 1 | FE | reviewer | 中 | 高 | frontend/lib/turnstile.mjs:39-41；frontend/components/turnstile-widget.jsx:16-20,63-64；backend/README.md:90；design.md Risks | design Risks「啟用前先以管理員預覽試送一次」；bot-verification › 停用時管理員預覽不擋送出 | 預覽時沒有 token 也能送出，後端在開關停用時對不帶 token 的請求直接放行、不呼叫 siteverify。管理員依 README 在 Staging 預覽試送時，若 site key 設錯（元件 error、token 為 null）或在取得 token 前就按送出 → 回 201，誤以為金鑰正確 → 啟用開關後登入頁拿不到 token、管理員登不進後台，只能用 SQL 復原。建議：預覽且沒有 token 時在元件旁提示「本次送出不會驗證金鑰」，或在 README:90 補上「須等元件顯示驗證通過後再送出」 | PR 備註 |
 
 - **結果**：通過
+
+## 第 4 輪 — PR 中 — 2026-12-01 11:48
+
+- **範圍**：70a3b6fb8815bdc78a119edcc5e3b0680b4f0ca3..HEAD
+- **已審到**：328204c8cedf8037a7f87288df596e9e0a41b834（收尾 HEAD）
+- **審查指令**：
+  - PR 中：CI 全綠（ci/woodpecker/pr/ci-backend、ci/woodpecker/pr/ci-frontend，pipeline 17）；`/code-review high /home/steven/side_projects/littleduck_website/wt/sdp-190-security-baseline 70a3b6fb8815bdc78a119edcc5e3b0680b4f0ca3..HEAD`；/security-review 已跑（無高信心弱點，2 條加固建議皆為舊發現）；reviewer 評定模式（已派）
+- **高風險檔案**：本輪增量無；整個變更命中 backend/internal/middleware/**、backend/internal/model/**、backend/internal/controller/auth_controller.go、backend/internal/controller/payment_controller.go
+- **風險等級**：高 — 命中高風險檔案樣式（middleware、model、auth、payment）；非破壞性 API 變更；/security-review 無成立的弱點
+- **更正**：第 3 輪 #1 的檔案:行號 `frontend/lib/turnstile.mjs:39-41` 應為 `frontend/lib/turnstile.mjs:25-27`（原值是 patch hunk 行號）
+
+| # | 端 | 來源 | 嚴重度 | 信心度 | 檔案:行號 | 對應需求 | 說明 | 處理 |
+|---|----|------|--------|--------|-----------|---------|------|------|
+| 1 | FE | /code-review | — | — | frontend/components/turnstile-widget.jsx:19；frontend/lib/turnstile.mjs:25-27 | — | 預覽時沒有 token 也能送出，預覽試送成功不代表金鑰正確 | 不成立：第 3 輪 #1 重複 |
+| 2 | FE | /code-review | — | — | frontend/components/turnstile-widget.jsx:18 | — | 開關載入前不擋送出；/features 讀取失敗時元件不顯示 | 不成立：第 2 輪 #7 重複 |
+| 3 | FE | /code-review | — | — | frontend/components/turnstile-widget.jsx:67-74 | — | 元件卸載時沒清 token | 不成立：第 2 輪 #5 重複 |
+| 4 | FE | /code-review | 低 | 高 | openspec/changes/sdp-190-security-baseline/design.md:224,226 | tasks 7.6；bot-verification › 停用時管理員預覽不擋送出 | design.md:226 仍寫「結果不是 hide 且沒有 token 時停用按鈕」，與修正後只在 show 時擋的程式碼及 delta spec 矛盾；:224 列純函式時漏了 turnstileBlocksSubmit（文件不一致，不影響行為） | PR 備註 |
+| 5 | — | /code-review | 低 | 高 | openspec/changes/sdp-190-security-baseline/review.md（第 3 輪 #1） | 無 | 第 3 輪 #1 行號寫錯 | PR 備註（已於本輪「更正」欄更正） |
+| 6 | BE | /security-review | — | — | backend/internal/config/config.go | — | Production 把 TRUSTED_PROXIES 設為實際反向代理位址 | 不成立：第 2 輪 #9 重複 |
+| 7 | BE | /security-review | — | — | backend/internal/service/turnstile/ | — | siteverify 加查 hostname／action | 不成立：第 2 輪 #8 重複 |
+
+- **結果**：通過
