@@ -11,11 +11,11 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：awaiting-approval <!-- proposal | backend | frontend | integrating | reviewing | pr-checking | awaiting-approval | archived -->
-- **最後完成**：PR 中檢查
-- **下一步**：等待 user 回覆「合併」後歸檔
-- **暫停原因**：高風險，等待 user 回覆合併
-- **更新**：主對話 — 2026-12-01 11:48
+- **階段**：archived <!-- proposal | backend | frontend | integrating | reviewing | pr-checking | awaiting-approval | archived -->
+- **最後完成**：integrator 歸檔
+- **下一步**：合併
+- **暫停原因**：無
+- **更新**：integrator（teshima）— 2026-12-02
 
 ---
 
@@ -184,3 +184,12 @@
 - **附進 PR 的 review.md 備註**：第 3 輪 1 條（預覽無 token 可送出）
 - **風險**：整體高風險；真實 Turnstile／siteverify 需 Staging 管理員預覽實測；預覽無 token 也能送出，試送須等元件顯示驗證通過。
 - **收尾 HEAD**：`328204c8cedf8037a7f87288df596e9e0a41b834`
+
+---
+
+## integrator（teshima）— 歸檔（2026-12-02）
+
+- **前置**：PR 中檢查已通過、user 已於 2026-12-02 回覆「合併」（高風險）。
+- **歸檔**：`openspec archive`，同步 6 個 capability（新增 audit-log、bot-verification、request-protection、security-headers；更新 comments-api、feature-flags，共 +19 requirement）。路徑 `openspec/changes/archive/2026-12-02-sdp-190-security-baseline/`。
+- **驗證**：`openspec validate --specs` 30 passed、0 failed。
+- **範圍**：只涵蓋 SDP-190 第 1–4 項；第 5–11 項與 user 手動項目未做。
