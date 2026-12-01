@@ -18,6 +18,8 @@ FROM node:24-alpine AS runner
 # 執行期只需要 node：移除映像內建的 npm／npx／corepack／yarn，避免它們自帶的相依（如 undici）被弱點掃描擋下，也縮小攻擊面
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
+# 基底映像重建前先補上 openssl 修正（CVE-2026-124709，3.5.9-r2）；node:24-alpine 內建修正版後可移除
+RUN apk upgrade --no-cache libssl3 libcrypto3
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
