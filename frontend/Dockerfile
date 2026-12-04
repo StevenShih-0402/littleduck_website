@@ -20,6 +20,8 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack 
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 # 基底映像重建前先補上 openssl 修正（CVE-2026-124709，3.5.9-r2）；node:24-alpine 內建修正版後可移除
 RUN apk upgrade --no-cache libssl3 libcrypto3
+# 基底映像重建前先補上 busybox 修正（CVE-2026-140044，1.37.0-r32）；node:24-alpine 內建修正版後可移除
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
