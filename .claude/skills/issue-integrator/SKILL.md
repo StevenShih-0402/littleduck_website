@@ -126,6 +126,7 @@ description: 多 Agent 流程的 integrator。分四段：「檢查」依專案 
 ### A3. 核對
 
 - `tasks.md` 沒有未勾選的 `- [ ]`。env-blocked 且已就地註記的項目可以放行，但要列進報告。
+- **維運任務（`[OPS:…]` 開頭）不算未完成**：它們由主對話在 PR 前審查通過後（`[OPS:pre]`）與合併後（`[OPS:post]`）派維運 Agent 執行，檢查時本來就還沒做。未勾選的維運任務逐項列進報告的「待維運」。
 - 後端實作的路由與回應欄位和 `openapi.yaml` 一致（可依 `CLAUDE.md` 產出實際 schema 來比對）；fullstack 時，前端讀取的欄位也都在 `openapi.yaml` 裡。`openapi.yaml` 只有一份，不比對副本。
 - worktree 乾淨（`git status --porcelain` 為空），且本機分支與 `origin/<branch>` 一致（`git status -sb` 沒有 ahead 或 behind）。不符就停下回報，不自行 commit 或 push。
 - fullstack：後端 Agent 的 commit 沒有動到前端子目錄，前端 Agent 的反之（以 `wip(<ISSUE-ID>): <任務編號>` 對應 `tasks.md` 的 `[BE]`／`[FE]`，用 `git show --name-only` 檢查）。越界時退回越界的那一端。
@@ -162,6 +163,7 @@ ISSUE-ID 取 `.linear.md` 的 `primary_issue`。
 - 各端每項檢查的指令與結果、變異測試結果（每個目標模組達標／未達標，或略過／不適用）、執行驗證結果（含截圖觀察點：通過／略過／無法確定各幾點）；
 - `handoff.md` 中的風險項，包括判為「無法確定」的截圖觀察點與截圖路徑；
 - 規格免同步聲明：逐條列出目標、觸發路徑與理由；沒有就寫「無」。
+- 待維運：未勾選的 `[OPS:pre]`／`[OPS:post]` 任務編號與內容；沒有就寫「無」。
 
 ---
 
@@ -170,6 +172,7 @@ ISSUE-ID 取 `.linear.md` 的 `primary_issue`。
 收尾前先確認狀態區塊階段為 `reviewing`；不是就停下回報。在 worktree 執行：
 
 1. `git fetch origin <base>`；`git status --porcelain` 必須為空（審查只動了變更目錄的 `review.md`、`handoff.md`，且已 commit）。若檢查之後除 `handoff.md`、`review.md` 外還有變動，回報主對話「需重新檢查」。
+   - **例外：`tasks.md` 只有維運任務被勾選**（主對話執行 `[OPS:pre]` 後把 `- [ ] x.y [OPS:` 改成 `- [x] x.y [OPS:`，並在同一行補說明）不算變動，不回報「需重新檢查」。用 `git diff <檢查通過那一筆 commit> HEAD -- openspec/changes/<change-id>/tasks.md` 確認：每一行刪除與新增都是 `[OPS:` 任務行、且任務編號相同；其他任何 `tasks.md` 變動照舊回報。
 2. 記下 `OLD=$(git rev-parse HEAD)`，並決定重切起點 `FROM`：
    - 還沒有 PR（`gh pr view <branch>` 失敗）：`FROM=$(git merge-base HEAD origin/<base>)`，從分支起點重切全部 commit。
    - PR 已存在：`FROM` 取 `handoff.md` 最後一節收尾紀錄的「收尾 HEAD」，**只重切它之後的 commit**。之前的 commit SHA 保持不變，PR 中審查才能用 `<上輪 SHA>..HEAD` 做增量審查。`FROM` 不是 `HEAD` 的祖先（`git merge-base --is-ancestor $FROM HEAD` 失敗）時停下回報。

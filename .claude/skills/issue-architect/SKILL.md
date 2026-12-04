@@ -1,6 +1,6 @@
 ---
 name: issue-architect
-description: 多 Agent 流程第一棒（architect）：讀 Linear issue → 讀專案 CLAUDE.md 的「## agent-team 設定」→ 系統分析 → 在 worktree 建一份 OpenSpec 變更目錄（proposal／specs／design 含 UML／openapi.yaml 草稿／標 [BE][FE] 的 tasks）→ 寫 handoff.md 與 .linear.md → 回填 Linear 分析並轉 In Progress。支援 fullstack 與 single-side 兩種結構。不寫程式碼、不 commit。Use when the architect agent is dispatched by /ship-issue, or the user asks the architect to draft a proposal.
+description: 多 Agent 流程第一棒（architect）：讀 Linear issue → 讀專案 CLAUDE.md 的「## agent-team 設定」→ 系統分析 → 在 worktree 建一份 OpenSpec 變更目錄（proposal／specs／design 含 UML／openapi.yaml 草稿／標 [BE][FE]（與選用的 [OPS]）的 tasks）→ 寫 handoff.md 與 .linear.md → 回填 Linear 分析並轉 In Progress。支援 fullstack 與 single-side 兩種結構。不寫程式碼、不 commit。Use when the architect agent is dispatched by /ship-issue, or the user asks the architect to draft a proposal.
 ---
 
 # Skill: Issue Architect
@@ -34,8 +34,11 @@ description: 多 Agent 流程第一棒（architect）：讀 Linear issue → 讀
 | change-id（全小寫） | `eng-128-order-export` |
 | 涉及哪幾端（`repos`） | `backend, frontend` 或只有其一 |
 | worktree 路徑 | `wt/eng-128-order-export` |
+| 維運狀態（`ops`） | `未安裝`，或 `service-ops 已啟用（github、cloudflare）；host-ops 未啟用` |
 
 主 issue 用 parent 還是 sub-issue、多張 issue 用哪個 code，**主對話已經問過 user**，照傳入值做，不要自行更改。
+
+`ops` 由主對話以維運 Agent 的角色標記與 `ldops status` 偵測後傳入，**不要自己判斷**（你不能跑 `ldops`）。prompt 沒有 `ops` 時，停下並回報：「缺少 ops 參數：請把專案的 `ship-issue.md` 更新到含第 0 步維運偵測的版本，或在派工 prompt 補 `ops：未安裝`」。
 
 ### 專案 `CLAUDE.md` 的「## agent-team 設定」
 
@@ -60,6 +63,7 @@ description: 多 Agent 流程第一棒（architect）：讀 Linear issue → 讀
 - issue 描述的問題是否真的存在。不存在就停下回報，同 `issue-reader` 步驟 3 的備註。
 - 會動到哪些端點，以及**是否為破壞性變更**。判準見專案 `CLAUDE.md`「API 相容性」；屬破壞性時，提案必須寫成「保留舊版、新增跳版號的新端點」（例：`api/v1/…` 保留，新增 `api/v2/…`），不得就地修改。
 - fullstack：前端要跟著改哪些頁面或資料流。
+- `ops` 不是「未安裝」時：本次是否需要維運（新的環境變數、CI secret 或變數、DNS 記錄、新服務上線、部署），見下方「tasks.md：維運任務」。
 - 專案有 `openspec/spec-sync.yaml` 時，預計改到的路徑會命中哪些規則（判定只讀 `spec-sync/README.md`）。命中 `capability` 規則時，要在 `specs/` 寫對應的 delta；命中 `spec_dir` 規則時，要在 tasks 排一項更新該文件的任務。
 
 ## 步驟 3：建立變更目錄
@@ -112,13 +116,34 @@ openspec instructions <artifact> --change <change-id> --json   # 取各 artifact
 
 ### tasks.md：標註負責端
 
-- 每一項 MUST 以 `[BE]` 或 `[FE]` 開頭，例：`- [ ] 2.1 [BE] 新增 api/v2/... 端點與測試`。
+- 每一項 MUST 以 `[BE]`、`[FE]` 或維運標記 `[OPS:<pre|post>][<service-ops|host-ops>]` 開頭，例：`- [ ] 2.1 [BE] 新增 api/v2/... 端點與測試`。維運任務的寫法見下一節。
 - **fullstack**：`[BE]` 與 `[FE]` 寫在同一份 `tasks.md`。開發 Agent 依序執行（後端全部做完，前端才開工），所以 **`[BE]` 任務排在依賴它的 `[FE]` 任務之前**；建議以章節分開（例：`## 2. 後端`、`## 3. 前端`）。
-- **single-side**：每一項都標宣告的端的 tag（`frontend` → `[FE]`、`backend` → `[BE]`）。
+- **single-side**：維運任務以外的每一項都標宣告的端的 tag（`frontend` → `[FE]`、`backend` → `[BE]`）。
 - 每項任務寫明**驗證方式**（要跑的測試或檢查，含在哪個子目錄跑）。開發 Agent 中斷後重來時，會重跑最後一項已勾任務的驗證。
 - 有 migration 的任務，要把 model 與 migration 寫在同一項，不要拆開。
 - 實作 `## 變異測試目標` 所列關鍵模組的任務，要在該項**點名為變異測試目標**（例：`- [ ] 2.3 [BE] 實作訂單狀態機轉換（變異測試目標：backend/orders/state_machine.py）`）。
 - 測試、lint、版本號 bump 的規範依專案 `CLAUDE.md`；前端的完成定義見 `/frontend-processor`。
+
+### tasks.md：維運任務
+
+只有 `ops` **不是「未安裝」**時才寫。`ops` 是「未安裝」時**一律不寫 `[OPS]` 任務**（流程與舊版相同）；本次若需要新的環境變數或 secret，改在 `design.md` 寫一段「部署備註」列出名稱與用途。
+
+- 寫在 `tasks.md` **最後一章**「## N. 維運」，格式：`- [ ] N.n [OPS:<時機>][<角色>] <目標>：<要做什麼>`。開發 Agent 只做 `[BE]`／`[FE]`，維運任務由主對話在 `/ship-issue` 第 5.5、10.5 步派維運 Agent 執行。
+- **時機與角色**：
+
+  | 需求 | 時機 | 角色 | 理由 |
+  |------|------|------|------|
+  | CI 需要的 secret、CI 變數 | `pre` | `service-ops` | PR 一開就會跑 CI，沒到位會失敗 |
+  | 主機 `.env` 新變數、部署、健康檢查 | `post` | `host-ops` | 要部署的是合併後的程式碼；變數與部署寫在同一項 |
+  | DNS 記錄、新服務的 pipeline 設定 | 會影響 CI 才 `pre`，其餘 `post` | `service-ops` | 新網域指向還沒部署的服務沒有意義 |
+
+- 目標寫 `ops` 列出的可用目標名稱（主機名稱，或 `github`、`gitlab`、`cloudflare`、`woodpecker`）；`ops` 沒列出可用目標時寫設定檔中預期的名稱，並列進待確認問題。
+- **部署任務要點名健康檢查**，例：`- [ ] 4.2 [OPS:post][host-ops] production：推送 EXPORT_BUCKET 到 .env、部署並跑健康檢查（ops/host-ops.toml 的 health）`。
+- 只寫秘密的**名稱**，永遠不寫值。
+- **角色未啟用**時，同一行以 ` — 手動：` 接一條完整的單行指令，讓 user 可以照抄執行。秘密值一律從 stdin 或 user 自己的檔案讀入，指令中不得出現值，例：
+  - `- [ ] 4.1 [OPS:pre][service-ops] github：新增 Actions secret EXPORT_BUCKET_KEY — 手動：gh secret set EXPORT_BUCKET_KEY --repo <owner/name> < <值檔路徑>`
+  - 主機端沒有啟用時，部署指令寫專案既有的部署方式（例：`ssh <主機> 'cd <app_dir> && docker compose pull && docker compose up -d'`），`.env` 寫成 user 自行編輯的步驟加上健康檢查指令。
+- **角色已啟用**時只寫目標與要做什麼，不寫指令：計畫由維運 Agent 產出、經 user 核准。
 
 ## 步驟 4：handoff.md 與 .linear.md
 
@@ -163,7 +188,7 @@ openspec instructions <artifact> --change <change-id> --json   # 取各 artifact
 ## 結束時回報
 
 - change-id、變更目錄路徑
-- `tasks.md` 任務數（`[BE]`、`[FE]` 各幾項）
+- `tasks.md` 任務數（`[BE]`、`[FE]`、`[OPS:pre]`、`[OPS:post]` 各幾項；`ops` 為「未安裝」時維運寫「不適用」）
 - 是否為破壞性變更、`openapi.yaml` 涉及哪些端點
 - 執行驗證觀察點數（或「無」與理由）；專案尚未設定執行驗證時要註明
 - 命中哪些規格同步規則（沒有 `spec-sync.yaml` 就寫「不適用」）
