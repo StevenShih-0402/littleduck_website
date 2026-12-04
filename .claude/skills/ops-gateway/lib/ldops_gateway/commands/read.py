@@ -3,9 +3,9 @@
 import os
 
 from ..config import SERVICE_SCOPES, HostConfig, RoleConfig
-from ..runners import LocalRunner, RunResult, SshRunner
-from ..targets import target_for
-from ..tiers import Tier, TierClassifier, with_compose_file
+from ..runners import LocalRunner, RunResult
+from ..targets import HostTarget, target_for
+from ..tiers import Tier
 from .base import Command, CommandError
 
 SUBCOMMAND = "read"
@@ -28,15 +28,16 @@ class ReadCommand(Command):
         if role == "service-ops":
             return self._run_service(config, target, argv)
         host = self.require_host(config, target, SUBCOMMAND, argv)
-        classification = TierClassifier(host, config.extra_l2).classify(argv)
+        host_target = HostTarget(host, config.extra_l2)
+        classification = host_target.classify(argv)
         if classification.tier is not Tier.L0:
             self._refuse(config, target, argv, classification.tier.label, classification.reason)
         if argv[0] == "hcloud":
             result, executed = self._run_hcloud(config, host, argv)
         else:
-            executed = with_compose_file(argv, host.compose_file)
-            result = SshRunner(host.ssh, host.app_dir).run(executed)
-        self.ctx.stdout.write(self.ctx.masker.mask(result.output))
+            # 與計畫執行共用 HostTarget：補 compose -f、帶入 compose_env
+            result, executed = host_target.run(argv)
+        self.ctx.stdout.write(self.ctx.masker.mask_output(result.output))
         self.ctx.audit(
             config,
             subcommand=SUBCOMMAND,
@@ -63,7 +64,7 @@ class ReadCommand(Command):
         if unavailable:
             self._refuse(config, name, argv, Tier.L0.label, unavailable, tiered=False)
         result, executed = target.run(argv)
-        self.ctx.stdout.write(self.ctx.masker.mask(result.output))
+        self.ctx.stdout.write(self.ctx.masker.mask_output(result.output))
         self.ctx.audit(
             config,
             subcommand=SUBCOMMAND,

@@ -72,7 +72,7 @@ class SecretCheckCommand(Command):
         )
         if result.exit_code != 0:
             self.print(f"✗ {name}：讀取名稱失敗（結束碼 {result.exit_code}）")
-            self.ctx.stdout.write(self.ctx.masker.mask(result.output))
+            self.ctx.stdout.write(self.ctx.masker.mask_output(result.output))
             return False
         remote = _names(result.output)
         if name in _CASE_INSENSITIVE:

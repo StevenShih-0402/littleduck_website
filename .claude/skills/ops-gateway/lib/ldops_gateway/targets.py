@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 
 from .config import HostConfig, RoleConfig
 from .runners import RunResult, SshRunner
-from .tiers import Classification, TierClassifier, with_compose_file
+from .tiers import Classification, TierClassifier, is_compose, with_compose_file
 
 
 class Target(ABC):
@@ -44,9 +44,13 @@ class Target(ABC):
         """argv 是否以字面值傳秘密；有就回傳原因。"""
         return ""
 
+    def compose_env_note(self, argv: list[str]) -> str:
+        """執行此指令時網關額外帶入的變數（plan show 顯示用）；沒有就回傳空字串。"""
+        return ""
+
 
 class HostTarget(Target):
-    """正式主機：沿用主機分級規則，經 SSH 在 app_dir 執行，docker compose 自動補 -f。"""
+    """正式主機：沿用主機分級規則，經 SSH 在 app_dir 執行；docker compose 自動補 -f，並帶入 compose_env 的變數。"""
 
     def __init__(self, host: HostConfig, extra_l2: tuple[str, ...] = ()):
         self.host = host
@@ -59,19 +63,36 @@ class HostTarget(Target):
     def prepare(self, argv: list[str]) -> list[str]:
         return with_compose_file(argv, self.host.compose_file)
 
+    def compose_env_for(self, argv: list[str]) -> tuple[tuple[str, str], ...]:
+        """這個指令執行時要帶入的 (變數, 檔案)；只有 docker compose 指令才帶。"""
+        return self.host.compose_env if is_compose(argv) else ()
+
+    def compose_env_note(self, argv: list[str]) -> str:
+        """plan show 用的附註，例：「帶入 APP_IMAGE ← image.txt」；不帶變數時為空字串。"""
+        pairs = self.compose_env_for(argv)
+        return "帶入 " + "、".join(f"{name} ← {path}" for name, path in pairs) if pairs else ""
+
     def run(self, argv: list[str], stdin_data: bytes | None = None) -> tuple[RunResult, list[str]]:
         executed = self.prepare(argv)
-        return SshRunner(self.host.ssh, self.host.app_dir).run(executed, stdin_data=stdin_data), executed
+        env_files = self.compose_env_for(argv)
+        runner = SshRunner(self.host.ssh, self.host.app_dir, env_files=env_files)
+        # 稽核與輸出用的 argv：以 NAME=<檔案> 標出帶入的變數，不含值（值只在主機上讀出）
+        shown = [f"{name}=<{path}>" for name, path in env_files] + executed
+        return runner.run(executed, stdin_data=stdin_data), shown
 
     def digest_fields(self) -> dict:
         host = self.host
-        return {
+        fields = {
             "name": host.name,
             "ssh": host.ssh,
             "app_dir": host.app_dir,
             "compose_file": host.compose_file,
             "env_file": host.env_file,
         }
+        # 只在有設定時加入，未設定 compose_env 的主機雜湊與先前版本相同（既有核准不失效）
+        if host.compose_env:
+            fields["compose_env"] = dict(sorted(host.compose_env))
+        return fields
 
 
 def target_for(config: RoleConfig, name: str) -> Target | None:
