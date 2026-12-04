@@ -22,3 +22,6 @@ deploy/**/.env
 /wt/
 review-diff.patch
 frontend/AGENTS.md
+
+# 維運網關 ldops（Python）執行時產生的位元組碼
+__pycache__/

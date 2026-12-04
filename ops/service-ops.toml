@@ -1,0 +1,31 @@
+# ops/service-ops.toml — littleduck_website 的外部服務設定（Pokota，service-ops）
+# 範圍由網關自動補上；token 只寫環境變數名稱
+
+enabled = true
+project = "littleduck"
+approval_ttl_minutes = 30
+
+[services.github]                  # 使用本機 gh 的登入狀態
+enabled = true
+repo = "StevenShih-0402/littleduck_website"
+
+[services.gitlab]
+enabled = false
+repo = "-/-"
+
+[services.cloudflare]
+enabled = true
+zone = "stevenshih-littleduck.com"
+token_env = "CLOUDFLARE_API_TOKEN"
+
+[services.woodpecker]              # 使用本機 woodpecker-cli 的設定，或 WOODPECKER_SERVER／WOODPECKER_TOKEN
+enabled = true
+repo = "StevenShih-0402/littleduck_website"
+
+[secrets]
+source = "dir"
+path = "~/.config/littleduck/secrets/littleduck"
+# CI secret 的值放 <path>/services.env，格式 NAME=value
+
+[policy]
+extra_l2 = []
