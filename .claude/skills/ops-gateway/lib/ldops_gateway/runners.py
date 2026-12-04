@@ -50,16 +50,32 @@ class Runner(ABC):
 
 
 class SshRunner(Runner):
-    """在 ~/.ssh/config 的主機別名上執行；遠端指令由網關組出，argv 每個元素都經 shlex.quote。"""
+    """在 ~/.ssh/config 的主機別名上執行；遠端指令由網關組出，argv 每個元素都經 shlex.quote。
 
-    def __init__(self, alias: str, app_dir: str, timeout: float = 120, connect_timeout: int = 10):
+    env_files 為 (變數名稱, 主機上的檔案)：在遠端讀檔後 export 再執行，值不經過本機；
+    檔案讀不到時以 && 中止，指令不會執行。名稱須已由設定驗證為環境變數格式。
+    """
+
+    def __init__(
+        self,
+        alias: str,
+        app_dir: str,
+        timeout: float = 120,
+        connect_timeout: int = 10,
+        env_files: tuple[tuple[str, str], ...] = (),
+    ):
         super().__init__(timeout)
         self._alias = alias
         self._app_dir = app_dir
         self._connect_timeout = connect_timeout
+        self._env_files = env_files
 
     def build(self, argv: list[str]) -> list[str]:
-        remote = f"cd {shlex.quote(self._app_dir)} && " + " ".join(shlex.quote(a) for a in argv)
+        parts = [f"cd {shlex.quote(self._app_dir)}"]
+        for name, path in self._env_files:
+            parts += [f"{name}=$(cat -- {shlex.quote(path)})", f"export {name}"]
+        parts.append(" ".join(shlex.quote(a) for a in argv))
+        remote = " && ".join(parts)
         return [
             "ssh",
             "-o",

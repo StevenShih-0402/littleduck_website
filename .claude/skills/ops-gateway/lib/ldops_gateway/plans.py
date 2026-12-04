@@ -11,9 +11,10 @@ from datetime import datetime
 from pathlib import Path
 
 from .config import ROLES, HostConfig, RoleConfig
+from .hostpaths import is_denied, is_inside, resolve_host_path
 from .secret_store import SecretStore, SecretStoreError
 from .targets import Target, target_for
-from .tiers import Classification, Tier, is_denied, is_inside, resolve_host_path
+from .tiers import Classification, Tier
 
 ACTIONS = ("exec", "put", "env-push")
 DEFAULT_ROLE = "host-ops"

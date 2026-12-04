@@ -10,6 +10,8 @@ enabled = true
 ssh = "littleduck-hetzner"
 app_dir = "/opt/littleduck-api"
 compose_file = "docker-compose.prod.yml"
+compose_env = { LITTLEDUCK_API_IMAGE = "image.txt" }   # 映像由 CD 寫在 app_dir/image.txt
+containers = ["littleduck-api", "littleduck-db"]
 env_file = "/opt/littleduck-api/.env"
 env_template = "backend/.env.example"
 health = ["curl -fsS https://api.stevenshih-littleduck.com/health"]
@@ -27,6 +29,8 @@ enabled = true
 ssh = "littleduck-hetzner"
 app_dir = "/opt/littleduck-api-staging"
 compose_file = "docker-compose.staging.yml"
+compose_env = { LITTLEDUCK_API_IMAGE = "image.txt" }   # 映像由 CD 寫在 app_dir/image.txt
+containers = ["littleduck-api-staging", "littleduck-db-staging"]
 env_file = "/opt/littleduck-api-staging/.env"
 env_template = "backend/.env.example"
 # Staging 站台有帳密保護，改看容器自己的 healthcheck 狀態
@@ -39,6 +43,8 @@ enabled = true
 ssh = "littleduck-hetzner"
 app_dir = "/opt/littleduck-web"
 compose_file = "docker-compose.prod.yml"
+compose_env = { LITTLEDUCK_WEB_IMAGE = "image.txt" }   # 映像由 CD 寫在 app_dir/image.txt
+containers = ["littleduck-web"]
 env_file = "/opt/littleduck-web/.env"
 env_template = "frontend/.env.example"
 health = ["curl -fsS https://stevenshih-littleduck.com/runtime-config.js"]
@@ -50,6 +56,8 @@ enabled = true
 ssh = "littleduck-hetzner"
 app_dir = "/opt/littleduck-web-staging"
 compose_file = "docker-compose.staging.yml"
+compose_env = { LITTLEDUCK_WEB_IMAGE = "image.txt" }   # 映像由 CD 寫在 app_dir/image.txt
+containers = ["littleduck-web-staging"]
 env_file = "/opt/littleduck-web-staging/.env"
 env_template = "frontend/.env.example"
 health = ["docker inspect --format {{.State.Health.Status}} littleduck-web-staging"]
@@ -63,3 +71,4 @@ path = "~/.config/littleduck/secrets/littleduck"
 
 [policy]
 extra_l2 = []
+extra_mask_names = ["ECPAY_HASH_IV", "ECPAY_MERCHANT_ID"]

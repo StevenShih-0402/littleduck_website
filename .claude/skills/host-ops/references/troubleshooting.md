@@ -12,11 +12,21 @@
 
 ## 2. 近期 log
 
+主機設定有 `containers` 時，用容器名稱直接讀（容器名稱見 `docker compose ps` 的 `NAME` 欄位）：
+
+```bash
+.claude/skills/ops-gateway/bin/ldops read <主機> -- docker logs --tail 200 --since 30m <容器>
+```
+
+沒有設定 `containers`，或容器不在清單內時，改用服務名稱：
+
 ```bash
 .claude/skills/ops-gateway/bin/ldops read <主機> -- docker compose logs --tail 200 --since 30m <服務>
 ```
 
-找 `ERROR`、`Traceback`、`OOM`、`connection refused`、重啟循環。行數不夠時再加大 `--tail`（上限自行節制），**不要用 `-f`**。
+找 `ERROR`、`Traceback`、`OOM`、`connection refused`、重啟循環。行數不夠時再加大 `--tail`（上限自行節制），**不要用 `-f`**。log 裡 IP 的最後一段會被遮成 `‹masked›`，這是預期行為。
+
+compose 檔需要的變數（例：`image: ${APP_IMAGE:?}`）由主機設定的 `compose_env` 帶入。`docker compose` 指令照常寫，不要加 `env NAME=…` 或 `-f`。若回報變數未設定，代表設定檔缺 `compose_env`：回報給主對話，不要換寫法重試。
 
 ## 3. 主機資源
 

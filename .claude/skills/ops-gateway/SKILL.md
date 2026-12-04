@@ -35,7 +35,7 @@ ldops <子指令> …                                   # 需自行把 bin/ 放�
 |--------|------|------|
 | `status <host-ops\|service-ops>` | 全部 | 回報是否啟用、可用與停用的目標；`--check` 只以結束碼回答（hook 使用） |
 | `doctor` | 全部 | 只檢查**已啟用**目標需要的條件：Python 版本、`ssh`／`hcloud`、服務的 CLI（`gh`／`glab`／`woodpecker-cli`，印出版本）、環境變數名稱是否已設、SSH 別名能否以 BatchMode 連上、秘密目錄在 repo 外且存在、`bypassPermissions` 與缺少 `ldops approve` ask 規則的警告 |
-| `read <主機\|服務> -- <指令…>` | 維運 Agent | 只執行 **L0**。主機指令經 SSH 在 `app_dir` 執行，`docker compose` 會自動套用設定檔的 `compose_file`，`hcloud server describe` 在本機對設定的 server 執行。服務指令在本機執行，網關補上設定的 repo／zone（自帶就拒絕）；`cf` 由網關內建 client 處理 |
+| `read <主機\|服務> -- <指令…>` | 維運 Agent | 只執行 **L0**。主機指令經 SSH 在 `app_dir` 執行，`docker compose` 會自動套用設定檔的 `compose_file`，並帶入 `compose_env` 的變數，`hcloud server describe` 在本機對設定的 server 執行。服務指令在本機執行，網關補上設定的 repo／zone（自帶就拒絕）；`cf` 由網關內建 client 處理 |
 | `env check <主機>` | 維運 Agent | 比對 repo 內 `env_template` 與主機 `env_file` 的**變數名稱**。主機端只回傳名稱，值不離開主機 |
 | `plan save <計畫檔>` | **主對話** | 收件檢查（見下方「計畫」），合格才存進狀態目錄並回傳 plan id；不合格整份拒收、列出所有問題 |
 | `plan show <plan-id>` | 全部 | 列出每步的分級、做什麼、verify、rollback 與核准狀態 |
@@ -52,9 +52,11 @@ ldops <子指令> …                                   # 需自行把 bin/ 放�
 
 比對的是拆好的 argv，不是字串。比對不到任何規則的指令**一律 L2**。設定檔 `[policy] extra_l2` 只能把指令調嚴，不能調鬆。
 
+`docker compose` 需要的變數（例：compose 檔的 `image: ${APP_IMAGE:?}`）由主機設定的 `compose_env` 提供，**不要**自己寫 `env NAME=… docker compose …`：那樣比對不到規則（L2），網關也不會補 `-f`。
+
 | 分級 | 主機指令（內建規則） | 處理 |
 |------|------|------|
-| L0 讀取 | `docker compose ps`／`images`、`docker compose logs --tail N`（不可 `-f`）、`docker ps`、`docker stats --no-stream`、`docker inspect --format`（不含 Env 等欄位）、`systemctl status`／`is-active`／`is-enabled`、`journalctl -u <unit> -n N`、`df`、`free`、`uptime`、設定檔 `health` 列出的指令、`ls`／`cat`／`tail` 讀 `read_paths` 內且不在 `deny_paths` 的路徑、`hcloud server describe` | `read` 直接執行；計畫中不需核准 |
+| L0 讀取 | `docker compose ps`／`images`、`docker compose logs --tail N`（不可 `-f`）、`docker ps`、`docker stats --no-stream`、`docker inspect --format`（不含 Env 等欄位；設了 `containers` 時只限白名單內的容器）、`docker logs --tail N <容器>`（只在設了 `containers` 且容器在白名單內時；可加 `--since`／`--until`／`-t`，不可 `-f`）、`systemctl status`／`is-active`／`is-enabled`、`journalctl -u <unit> -n N`、`df`、`free`、`uptime`、設定檔 `health` 列出的指令、`ls`／`cat`／`tail` 讀 `read_paths` 內且不在 `deny_paths` 的路徑、`hcloud server describe` | `read` 直接執行；計畫中不需核准 |
 | L1 操作 | `docker compose pull`／`restart`／`start`／`up -d`、`app_dir` 內的 `mkdir`、`hcloud server create-image` | 寫進計畫，user 整批核准後由 `run` 執行 |
 | L2 變更 | 其餘一切，例：`docker compose down`、`rm`、`chmod`、`systemctl restart`；以及 `put`、`env-push`、`script` 步驟 | 寫進計畫（須有 diff、verify、rollback），user 逐步核准後由 `run` 執行 |
 | 禁止 | `docker compose down -v`、刪除 docker volume、`mkfs`、`dd`、刪除 `app_dir` 或其上層、修改 `authorized_keys`、關閉或清空防火牆、`curl … \| sh`、`hcloud server delete`／`rebuild` | 永遠拒絕，由 user 手動執行 |
@@ -122,7 +124,7 @@ rollback = ["gh", "secret", "delete", "DEPLOY_KEY"]
 ## 核准
 
 - 核准紀錄存每步的**內容雜湊**、核准時間、到期時間（`approval_ttl_minutes`，預設 30）與使用時間。
-- 雜湊涵蓋：計畫的角色、步驟的所有欄位、目標設定（主機的 `ssh`／`app_dir`／`compose_file`／`env_file`；服務的 repo／zone 與 `token_env`）、步驟引用的檔案內容（腳本、上傳來源、秘密檔），以及 `stdin_secret` 目前值的摘要。其中任一個在核准後被改，核准就失效。
+- 雜湊涵蓋：計畫的角色、步驟的所有欄位、目標設定（主機的 `ssh`／`app_dir`／`compose_file`／`env_file`，以及有設定時的 `compose_env`；服務的 repo／zone 與 `token_env`）、步驟引用的檔案內容（腳本、上傳來源、秘密檔），以及 `stdin_secret` 目前值的摘要。其中任一個在核准後被改，核准就失效。
 - `run` 在執行某步**之前**把它的核准標為已用：同一核准只能用一次，中斷後要重新核准。
 - L1 可以整批核准，L2 只能逐步核准；沒有任何「自動核准」設定。
 - `approve` 只能由主對話在 user 同意後呼叫。kit 的 `.claude/settings.json` 以 `permissions.ask` 讓 Claude Code 每次都跳原生權限提示，**不要用 `bypassPermissions`**。
@@ -163,6 +165,8 @@ rollback = ["gh", "secret", "delete", "DEPLOY_KEY"]
 - `Authorization`／`Bearer` 的值、JWT、私鑰區塊
 - `ghp_`／`github_pat_`／`glpat-` 等平台 token
 - URL 裡的 `帳號:密碼@`、Email
+- 設定檔 `[policy] extra_mask_names` 列出的變數值（兩個角色都適用，只能讓遮罩更嚴）
+- **只限指令的執行輸出**：IPv4 的最後一段（`203.0.113.‹masked›`）、IPv6 前三組之後的部分。計畫內容、`plan show` 與稽核 argv 保留完整 IP，核准 DNS 變更時才看得到要寫入的值
 
 輸出超過 200 行時只留頭尾各 100 行。**不要嘗試還原遮罩的內容。**
 
@@ -181,3 +185,6 @@ rollback = ["gh", "secret", "delete", "DEPLOY_KEY"]
 - token 只寫環境變數名稱（`token_env`；`cloudflare` 必填，其餘可用 CLI 的登入狀態）。
 - 秘密值放在 `[secrets] path` 指的 repo 外目錄：每台主機一份 `<主機>.env`，外部服務共用一份 `services.env`。
 - `project` 決定狀態目錄名稱，只能用小寫英數與連字號。
+- 主機的 `compose_env`（選填）：`{ APP_IMAGE = "image.txt" }`，鍵是變數名稱，值是 `app_dir` 內的檔案，檔案內容就是變數值（例：CD 上傳的映像全名）。網關在主機上執行任何 `docker compose` 指令（`read`、計畫步驟、verify、rollback）時，先在主機端讀檔、export 後再執行，值不經過 Agent，也不出現在計畫與稽核紀錄（稽核只記 `APP_IMAGE=<image.txt>`）。檔案讀不到時指令不會執行。名稱不能像秘密，檔案必須在 `app_dir` 內、不在 `deny_paths`。雜湊綁的是「從哪個檔讀」而不是值，所以 Agent 只能**重建現行版本**；換版本請走 CD。
+- 主機的 `containers`（選填）：屬於這台主機（這個部署目錄）的容器名稱。設定後 `docker logs --tail N <容器>` 成為 L0，`docker inspect` 只限白名單內的容器；未設定時 `docker logs` 為 L2、`docker inspect` 照舊。設定檔 `health` 列出的指令不受白名單影響。
+- `[policy] extra_mask_names`（選填）：額外要遮罩值的變數名稱，例：`["ECPAY_HASH_IV", "ECPAY_MERCHANT_ID"]`。

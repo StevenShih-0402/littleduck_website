@@ -44,6 +44,9 @@ class GatewayContext:
             raise CommandError(f"{role} 設定有誤：{exc}") from exc
         if not config.enabled:
             raise CommandError(f"{role} 未啟用（設定檔 enabled = false）。{enable_hint(role)}")
+        if config.extra_mask_names:
+            # 之後的輸出與稽核都改用加上 [policy] extra_mask_names 的遮罩
+            self.masker = Masker.with_extra_names(config.extra_mask_names)
         return config
 
     def audit_log(self, config: RoleConfig) -> AuditLog:

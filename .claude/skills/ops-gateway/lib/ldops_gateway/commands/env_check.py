@@ -38,7 +38,7 @@ class EnvCheckCommand(Command):
             raw_output=result.output,
         )
         if result.exit_code != 0:
-            self.ctx.stderr.write(self.ctx.masker.mask(result.output))
+            self.ctx.stderr.write(self.ctx.masker.mask_output(result.output))
             raise CommandError(
                 f"讀取主機 {host.env_file} 的變數名稱失敗（結束碼 {result.exit_code}）", result.exit_code
             )

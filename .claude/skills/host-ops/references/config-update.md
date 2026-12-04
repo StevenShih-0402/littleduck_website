@@ -12,6 +12,7 @@ ldops read <主機> -- docker compose ps
 
 - 改 `.env` 時，從 `env check` 確認要新增或移除哪些**名稱**。值由 user 放進 `<secrets.path>/<主機>.env`，你看不到也不轉述。
 - 確認哪些服務會讀這份設定。只重啟那些服務，不要整組重啟。
+- 重建步驟寫成 `["docker", "compose", "up", "-d", "<服務>"]`（L1）。compose 檔需要的映像變數由主機設定的 `compose_env` 帶入，**不要**加 `env NAME=…` 前綴或 `-f`：那樣會變成 L2，網關也不會補 compose 檔。重建用的是主機目前的映像（`compose_env` 指的檔案），要換版本請走部署流程。
 
 ## 2. 計畫
 
