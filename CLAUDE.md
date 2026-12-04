@@ -53,7 +53,10 @@
 | fujimori | 前端 Agent：Next.js 畫面、API 串接 | `.claude/agents/fujimori.md` | `.claude/skills/frontend-processor/` | `frontend`：只寫 `frontend/` 與變更目錄 |
 | teshima | integrator：檢查（含執行驗證）、審查通過後收尾開 PR、歸檔、回寫 Linear、模擬合併隊列並合併 | `.claude/agents/teshima.md` | `.claude/skills/issue-integrator/` | `integrator`：只寫 `handoff.md`、`.linear.md` 與歸檔同步的 `openspec/specs/` |
 | akafuku | reviewer：PR 前對照 OpenSpec 規格審查 diff；PR 中評定 /code-review、/security-review 的發現 | `.claude/agents/akafuku.md` | `.claude/skills/custom-review/` | 不需要：`tools` 只有 Read／Grep／Glob |
+| nana | host-ops（選用）：正式環境主機的觀察、`.env` 推送與部署，變更須 user 核准 | `.claude/agents/nana.md` | `.claude/skills/host-ops/` | `guard-ops.sh`：Bash 只能呼叫網關 `ldops` |
+| pokota | service-ops（選用）：GitHub、Cloudflare、Woodpecker 的 secret、pipeline、DNS，變更須 user 核准 | `.claude/agents/pokota.md` | `.claude/skills/service-ops/` | `guard-ops.sh`：Bash 只能呼叫網關 `ldops` |
 | `/ship-issue <id>` | 串起五個角色的總指揮：從提案一路自動做到合併，只在停下條件成立時問 user | `.claude/commands/ship-issue.md` | — | — |
+| `/ops <目標> <請求>` | 維運總指揮：依目標派 Nana（主機）或 Pokota（外部服務）產出計畫，user 核准（L1 整批、L2 逐步）後執行；設定見 `ops/*.toml`、`docs/ops-agents.md` | `.claude/commands/ops.md` | `.claude/skills/ops-gateway/` | — |
 
 - 定義檔只寫身分、工具、模型、邊界與交接規則；**調整流程步驟只改 skill**。
 - 角色 skill 由 littleduck-skills 的 `install.sh agent-team-fullstack .` 安裝，重跑即更新；骨架檔（本檔、Agent 定義、`ship-issue.md`、hook、範本）已存在時不會被覆寫。
