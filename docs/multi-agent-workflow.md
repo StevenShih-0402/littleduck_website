@@ -68,6 +68,22 @@ flowchart LR
 
 Yasumi 與 Fujimori 共用同一份 worktree，**先後端、後前端**依序開發（共用 git index，平行會互相污染 commit）。沒有 `[BE]` 任務時直接派 Fujimori，沒有 `[FE]` 任務時 Yasumi 做完就交給 Teshima。檢查、審查、PR 中檢查任一處退回都會回到發現所屬那一端的開發 Agent，共用「同一目標最多兩次」的退回上限，第三次停下交給你。
 
+
+### 維運（選用）
+
+專案另外裝了維運 kit（`agent-team-ops`，Pokota 負責外部服務、Nana 負責主機）時，`/ship-issue` 會在兩個時機自動派維運 Agent，你只在核准維運步驟時介入：
+
+| 步驟 | 時機 | 做什麼 |
+| --- | --- | --- |
+| 第 5.5 步 `[OPS:pre]` | PR 前審查通過後、Teshima 開 PR 之前 | 設定 CI 需要的 secret、變數，PR 一開 CI 才不會失敗 |
+| 第 10.5 步 `[OPS:post]` | 合併之後 | 推送 `.env`、部署、DNS 等，部署後跑健康檢查 |
+
+- 第 0 步以 `.claude/agents/` 的角色標記偵測維運 Agent、以 `ldops status` 判斷是否啟用，結果傳給 Hikaru；Hikaru 依此在 `tasks.md` 最後一章寫 `[OPS:pre|post][service-ops|host-ops]` 任務。
+- 核准沿用 `/ops` 的流程（L1 整批、L2 逐步）；維運失敗不算退回，停下交給你。
+- 角色已安裝但未啟用：任務行附上單行指令。`[OPS:pre]` 會停下等你手動完成；`[OPS:post]` 不停下，列在最終報告。
+- **沒裝維運 kit，或 issue 不需要維運**：不會有 `[OPS]` 任務，這兩步跳過，流程與上圖相同。
+- 設定與升級方式見 `docs/ops-agents.md`（裝了維運 kit 才有）。
+
 ## 結構宣告：「## agent-team 設定」
 
 角色 skill、`/ship-issue`、寫入範圍 hook 都不寫死目錄，一律讀 repo 根目錄 `CLAUDE.md` 的這一段（欄位名不要改）：
@@ -201,7 +217,7 @@ wt/eng-123-order-export/                 # 本次的 worktree（repo 內，.giti
 | `.claude/agents/fujimori.md` | sonnet；照 `/frontend-processor`；PreToolUse 掛 `guard-write-scope.sh frontend`，PostToolUse 掛前端 lint hook；不改 `openapi.yaml` |
 | `.claude/agents/teshima.md` | sonnet；照 `/issue-integrator`；PreToolUse 掛 `guard-write-scope.sh integrator`；不採信前一棒、不自己修；只在合併段 merge，禁止 `--admin` |
 | `.claude/agents/akafuku.md` | opus；唯讀 Read／Grep／Glob；照 `/custom-review`；只回報、不修改、不核准、不合併 |
-| `.claude/commands/ship-issue.md` | 讀「## agent-team 設定」→ 建一份 worktree → Hikaru 提案並自動提交 → Yasumi、Fujimori 依序 → Teshima 檢查 → Akafuku PR 前審查 → Teshima 收尾開 PR → PR 中四項檢查 → 風險審批 → Teshima 歸檔、合併 |
+| `.claude/commands/ship-issue.md` | 讀「## agent-team 設定」→ 建一份 worktree → Hikaru 提案並自動提交 → Yasumi、Fujimori 依序 → Teshima 檢查 → Akafuku PR 前審查 → Teshima 收尾開 PR → PR 中四項檢查 → 風險審批 → Teshima 歸檔、合併；裝了維運 kit 且有 `[OPS]` 任務時，開 PR 前（5.5）與合併後（10.5）派維運 Agent |
 | `.claude/hooks/guard-write-scope.sh` | 參數是角色（`architect`、`integrator`、`backend`、`frontend`）；開發角色的子目錄讀自 `CLAUDE.md` |
 | `openspec/handoff-template.md` | 「## 狀態」區塊就地改值，下方各角色紀錄只追加 |
 | `openspec/review-template.md` | 每輪審查一節，只追加；發現表有「端」欄 |
@@ -215,6 +231,8 @@ wt/eng-123-order-export/                 # 本次的 worktree（repo 內，.giti
 | 設定不完整 | `/ship-issue` 開始時 | 補「## agent-team 設定」缺的欄位 |
 | 待確認問題 | Hikaru 提案時 | 回答 Hikaru 列出的問題 |
 | 規格免同步聲明 | Teshima 檢查通過後 | 聲明的目標、觸發路徑與理由是否成立 |
+| 維運步驟待核准 | 第 5.5、10.5 步（只有裝了維運 kit 且有 `[OPS]` 任務） | 計畫每一步做什麼、diff、verify、rollback；角色未啟用時照任務行的單行指令手動完成 |
+| 維運步驟失敗 | 第 5.5、10.5 步 | 失敗的步驟、verify 或健康檢查輸出、網關回滾的結果與 `ldops audit --run <plan-id>` |
 | 高風險 | PR 中檢查通過後 | 高風險檔案的 diff、`review.md` 的 PR 備註、PR 連結；看完回覆「合併」 |
 | 退回超過上限 | 同一目標第 3 次要退回時 | 歷次退回原因，決定怎麼處理 |
 | 衝突或 blocker | 任何時候 | 失敗原因與衝突檔案 |

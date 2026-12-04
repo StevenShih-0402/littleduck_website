@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(ldops approve:*)",
+      "Bash(.claude/skills/ops-gateway/bin/ldops approve:*)",
+      "Bash(./.claude/skills/ops-gateway/bin/ldops approve:*)",
+      "Bash(\"$CLAUDE_PROJECT_DIR\"/.claude/skills/ops-gateway/bin/ldops approve:*)"
+    ],
+    "deny": [
+      "Write(~/.local/state/littleduck-ops/**)",
+      "Edit(~/.local/state/littleduck-ops/**)"
+    ]
+  }
+}

@@ -73,9 +73,9 @@
 
 - 所有交接都落在 `openspec/changes/<change-id>/`，Agent 之間不共享對話。
 - 每個 Agent 開工先讀，結束時在 `handoff.md` 追加紀錄（範本：`openspec/handoff-template.md`）；程式碼審查結果寫在 `review.md`（範本：`openspec/review-template.md`）。
-- `handoff.md` 開頭的「## 狀態」區塊就地改值，是流程進度的唯一依據；中斷後重新派工時，開發 Agent 依它接續。階段：`proposal → backend → frontend → integrating → reviewing → pr-checking → awaiting-approval（只有高風險）→ archived`。沒有 `[BE]` 任務時跳過 `backend`，沒有 `[FE]` 任務時 Yasumi 直接交 `integrating`。
+- `handoff.md` 開頭的「## 狀態」區塊就地改值，是流程進度的唯一依據；中斷後重新派工時，開發 Agent 依它接續。階段：`proposal → backend → frontend → integrating → reviewing → ops-pre（選用）→ pr-checking → awaiting-approval（只有高風險）→ archived → ops-post（選用）`。`ops-pre`／`ops-post` 只有 `tasks.md` 有 `[OPS:pre]`／`[OPS:post]` 任務時才會經過，由主對話派維運 Agent（Pokota、Nana）執行，結果記在 `handoff.md` 的「## 維運紀錄」。沒有 `[BE]` 任務時跳過 `backend`，沒有 `[FE]` 任務時 Yasumi 直接交 `integrating`。
 - Hikaru 沒有待確認問題時，主對話直接提交並推送提案（不等 user 核准）；開發 Agent 每完成一項任務就 WIP commit 並 push；PR 前審查通過後，Teshima 收尾時把 WIP commit 重切成功能 commit。
-- **流程中不固定停下等 user 確認**。主對話只在停下條件成立時問 user（完整清單見 `/ship-issue`「停下條件」）。
+- **流程中不固定停下等 user 確認**。主對話只在停下條件成立時問 user（含維運步驟待核准或失敗；完整清單見 `/ship-issue`「停下條件」）。
 - 同一目標（Hikaru／Yasumi／Fujimori）退回上限 2 次，超過交給使用者；**Teshima 檢查、PR 前審查、CI、PR 中評定的退回合併計算**。退回對象依發現所屬的端決定。合併隊列失敗不退回，直接交給使用者。
 
 ## 層層把關
@@ -90,6 +90,9 @@
 | PR 中 | 安全審核：內建 `/security-review`（只在高風險時） | 主對話，Akafuku 評定 |
 | PR 中 | 按風險審批：低／中自動往下，高停下等 user 回覆「合併」 | 主對話 |
 | 合併時 | 合併隊列：rebase 到最新 `main`、重跑檢查與 CI，全綠才合併 | Teshima「合併」 |
+| 合併後（選用） | 維運 `[OPS:post]`：推送 `.env`、DNS 等，部署後跑健康檢查；user 核准後執行 | 主對話派 Pokota／Nana |
+
+PR 前審查通過後、開 PR 之前，另有選用的維運 `[OPS:pre]`（CI 需要的 secret、變數先到位），同樣經 user 核准；兩個維運步驟都只在 `tasks.md` 有 `[OPS]` 任務時執行（見 `/ship-issue` 第 5.5、10.5 步與 `docs/ops-agents.md`）。
 
 合併後的部署（Staging → 在 Woodpecker 按 Deploy `production` → Production）由 Woodpecker 的 CD 負責，不在本流程內，見 `docs/deployment-runbook.md`。
 

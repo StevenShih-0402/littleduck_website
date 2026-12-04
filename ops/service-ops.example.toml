@@ -1,0 +1,40 @@
+# ops/service-ops.example.toml — 外部服務操作角色（service-ops，Agent：Pokota）的設定範例
+# 複製成 ops/service-ops.toml 後依專案修改；檔案不存在或 enabled = false 時不啟用。
+# 這份設定只放「去哪裡、能做什麼」，不放任何秘密：
+#   - repo／zone 決定操作範圍：網關會自動補上，Agent 不能自己指定其他 repo 或 zone
+#   - token 只寫環境變數名稱；gh、glab、woodpecker-cli 也可以直接用各自的登入狀態
+# 設定檔可以進版控。執行紀錄放在 repo 外：$LITTLEDUCK_OPS_STATE，預設 ~/.local/state/littleduck-ops/<project>/
+
+enabled = false                    # 改成 true 才啟用
+project = "myapp"                  # 小寫英數與連字號；與 host-ops.toml 相同時共用同一個狀態目錄
+approval_ttl_minutes = 30          # 核准後幾分鐘內要執行；過期要重新核准（每個核准只能用一次）
+
+[services.github]                  # 需要 gh（gh auth login，或設定 token_env）
+enabled = true
+repo = "acme/myapp"                # owner/name
+# token_env = "GH_TOKEN_MYAPP"     # 選填：fine-grained token，只授權這個 repo 的 Secrets 與 Actions
+
+[services.gitlab]                  # 需要 glab（glab auth login，或設定 token_env）
+enabled = false
+repo = "acme/group/myapp"          # 可含多層群組
+# token_env = "GITLAB_TOKEN_MYAPP"
+
+[services.cloudflare]              # 由網關內建 client 操作，不需要另外安裝 CLI
+enabled = false
+zone = "example.com"               # 只能操作這個 zone 的 DNS 記錄
+token_env = "CLOUDFLARE_API_TOKEN" # 必填：只授權這個 zone 的 DNS:Edit
+
+[services.woodpecker]              # 需要 woodpecker-cli（woodpecker-cli setup，或 WOODPECKER_SERVER／WOODPECKER_TOKEN）
+enabled = false
+repo = "acme/myapp"
+# token_env = "WOODPECKER_TOKEN_MYAPP"
+
+[secrets]
+source = "dir"                       # 秘密值的來源：repo 外的目錄（目前只支援 dir）
+path = "~/.config/littleduck/secrets/myapp"
+# 外部服務共用一份：<path>/services.env，格式 NAME=value，例：~/.config/littleduck/secrets/myapp/services.env
+# 計畫以 stdin_secret = "NAME" 引用，網關執行時才讀值並經 stdin 交給 CLI；建議 chmod 700 目錄、chmod 600 檔案
+# （與 host-ops 共用同一個目錄時，主機的 <主機>.env 與 services.env 可以放在一起）
+
+[policy]                             # 只能把操作調得更嚴，不能調鬆
+extra_l2 = []                        # 額外列為 L2 的指令樣式，例：["gh workflow run *"]

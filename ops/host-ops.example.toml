@@ -1,0 +1,48 @@
+# ops/host-ops.example.toml — 正式環境主機操作角色（host-ops）的設定範例
+# 複製成 ops/host-ops.toml 後依專案修改；檔案不存在或 enabled = false 時不啟用。
+# 這份設定只放「去哪裡、能做什麼」，不放任何秘密：
+#   - ssh 只寫 ~/.ssh/config 的 Host 別名（連線帳號、IP、金鑰都寫在 ~/.ssh/config）
+#   - token 只寫環境變數名稱
+# 設定檔可以進版控。執行紀錄放在 repo 外：$LITTLEDUCK_OPS_STATE，預設 ~/.local/state/littleduck-ops/<project>/
+
+enabled = false                    # 改成 true 才啟用
+project = "myapp"                  # 小寫英數與連字號；決定稽核紀錄目錄名稱
+approval_ttl_minutes = 30          # 核准後幾分鐘內要執行；過期要重新核准（每個核准只能用一次）
+
+[hosts.production]
+enabled = true
+ssh = "prod-app"                   # ~/.ssh/config 的 Host 別名；不寫 IP、帳號、金鑰路徑
+app_dir = "/srv/myapp"             # 指令的工作目錄
+compose_file = "docker-compose.prod.yml"
+env_file = "/srv/myapp/.env"       # 主機上的 .env；只比對變數名稱，值不離開主機
+env_template = "deploy/.env.example"   # repo 內的變數名稱清單，用來比對缺漏
+health = ["curl -fsS http://127.0.0.1:8000/health"]   # 原樣照抄的健康檢查指令視為 L0
+# 可讀取的路徑；後四個是主機強化檢查會讀的系統設定檔
+read_paths = [
+  "/srv/myapp",
+  "/var/log/myapp",
+  "/etc/ssh/sshd_config",
+  "/etc/ssh/sshd_config.d",
+  "/etc/docker/daemon.json",
+  "/etc/apt/apt.conf.d/20auto-upgrades",
+]
+deny_paths = ["/srv/myapp/.env", "/etc/shadow", "~/.ssh"]   # 優先於 read_paths
+
+[hosts.production.hetzner]           # 選填：Hetzner Cloud API
+server = "myapp-prod"
+token_env = "HCLOUD_TOKEN"           # 只寫變數名稱
+snapshot_before_l2 = false           # L2 變更前自動建快照（會產生快照費用；需要時改成 true）
+
+[hosts.staging]
+enabled = false
+ssh = "staging-app"
+app_dir = "/srv/myapp"
+
+[secrets]
+source = "dir"                       # 秘密值的來源：repo 外的目錄（目前只支援 dir）
+path = "~/.config/littleduck/secrets/myapp"
+# 每台主機一份完整的 .env：<path>/<主機名稱>.env，例：~/.config/littleduck/secrets/myapp/production.env
+# env-push 步驟會把它推到該主機的 env_file（權限 600）；建議 chmod 700 目錄、chmod 600 檔案
+
+[policy]                             # 只能把操作調得更嚴，不能調鬆
+extra_l2 = []                        # 額外列為 L2 的指令樣式，例：["docker compose restart *"]

@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+# .claude/skills/ops-gateway/bin/ldops
+# 維運網關的啟動檔：檢查 Python 版本後，把同 skill 的 lib/ 加進匯入路徑並交給 ldops_gateway.cli。
+import sys
+from pathlib import Path
+
+if sys.version_info < (3, 11):  # noqa: UP036 -- 執行期檢查，較舊的 Python 也要能印出明確錯誤
+    sys.stderr.write("ldops 需要 Python 3.11 以上（使用標準庫 tomllib）\n")
+    sys.exit(2)
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+
+from ldops_gateway.cli import main
+
+sys.exit(main())
