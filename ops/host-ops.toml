@@ -20,7 +20,7 @@ read_paths = [
   "/etc/docker/daemon.json",
   "/etc/apt/apt.conf.d/20auto-upgrades",
 ]
-deny_paths = ["/opt/littleduck-api/.env", "/etc/shadow", "~/.ssh"]
+deny_paths = ["/opt/littleduck-api/.env", "/etc/shadow", "~/.ssh", "~/.docker/config.json", "/etc/letsencrypt", "/var/lib/docker/volumes"]
 
 [hosts.api-staging]
 enabled = true
@@ -32,7 +32,7 @@ env_template = "backend/.env.example"
 # Staging 站台有帳密保護，改看容器自己的 healthcheck 狀態
 health = ["docker inspect --format {{.State.Health.Status}} littleduck-api-staging"]
 read_paths = ["/opt/littleduck-api-staging"]
-deny_paths = ["/opt/littleduck-api-staging/.env", "/etc/shadow", "~/.ssh"]
+deny_paths = ["/opt/littleduck-api-staging/.env", "/etc/shadow", "~/.ssh", "~/.docker/config.json", "/etc/letsencrypt", "/var/lib/docker/volumes"]
 
 [hosts.web-production]
 enabled = true
@@ -43,7 +43,7 @@ env_file = "/opt/littleduck-web/.env"
 env_template = "frontend/.env.example"
 health = ["curl -fsS https://stevenshih-littleduck.com/runtime-config.js"]
 read_paths = ["/opt/littleduck-web"]
-deny_paths = ["/opt/littleduck-web/.env", "/etc/shadow", "~/.ssh"]
+deny_paths = ["/opt/littleduck-web/.env", "/etc/shadow", "~/.ssh", "~/.docker/config.json", "/etc/letsencrypt", "/var/lib/docker/volumes"]
 
 [hosts.web-staging]
 enabled = true
@@ -54,7 +54,7 @@ env_file = "/opt/littleduck-web-staging/.env"
 env_template = "frontend/.env.example"
 health = ["docker inspect --format {{.State.Health.Status}} littleduck-web-staging"]
 read_paths = ["/opt/littleduck-web-staging"]
-deny_paths = ["/opt/littleduck-web-staging/.env", "/etc/shadow", "~/.ssh"]
+deny_paths = ["/opt/littleduck-web-staging/.env", "/etc/shadow", "~/.ssh", "~/.docker/config.json", "/etc/letsencrypt", "/var/lib/docker/volumes"]
 
 [secrets]
 source = "dir"
