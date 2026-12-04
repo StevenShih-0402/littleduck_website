@@ -17,6 +17,8 @@ RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /server ./cmd/server
 FROM alpine:3.21
 
 RUN apk add --no-cache ca-certificates tzdata
+# 基底映像重建前先補上 busybox 修正（CVE-2026-140044，1.37.0-r15）；alpine:3.21 內建修正版後可移除
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client
 
 COPY --from=builder /server /server
 
