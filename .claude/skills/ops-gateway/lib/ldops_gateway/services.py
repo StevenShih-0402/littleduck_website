@@ -2,16 +2,18 @@
 # 外部服務目標（GitHub、GitLab、Woodpecker、Cloudflare）：各服務以規則表分級，網關補上設定的範圍參數（自帶即拒絕），秘密值只能經 stdin 注入。
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from .config import ServiceConfig
 from .runners import LocalRunner, Runner, RunResult
+from .service_api import GITHUB_API, GITLAB_API, ApiPolicy
 from .targets import Target
 from .tiers import Classification, Tier, matches_extra_l2, parse_extra_l2, unmatched
 
 SCOPE_FLAG = "flag"  # 以旗標補上範圍（例：--repo acme/myapp）
 SCOPE_POSITIONAL = "positional"  # 以第一個位置參數補上範圍（woodpecker pipeline 系列）
-SCOPE_NONE = "none"  # 不補範圍（api 之類無法限定範圍的指令，一律 L2）
+SCOPE_NONE = "none"  # 不補範圍（api 改由端點檢查範圍，cf 由內建 client 帶 zone）
 
 WOODPECKER_STDIN = "@/dev/stdin"
 _WORD_RE = re.compile(r"^[a-z][a-z-]*$")
@@ -27,6 +29,12 @@ class Rule:
     scope: str = SCOPE_FLAG
     max_positionals: int | None = None  # words 之後 Agent 可帶的位置參數數量；None 為不限
     secret_setter: bool = False  # 可經 stdin 收秘密值
+    min_positionals: int = 0  # 少於此數時不算唯讀（例：glab ci trace 不帶 job 會進互動選單），分級調為 L2
+    missing_reason: str = ""  # 位置參數不足時的 L2 理由
+    # 檢查位置參數會不會繞過範圍（例：PR URL 自帶 repo）；回傳空字串表示通過，否則為說明
+    positional_check: Callable[[list[str]], str] | None = None
+    # 此指令專用的帶值旗標；None 時用服務共用的表（同一個短旗標在不同子指令語意不同，例：glab 的 -p）
+    value_options: tuple[str, ...] | None = None
 
 
 def _r(words: str, tier: Tier, reason: str, **kwargs) -> Rule:
@@ -47,6 +55,7 @@ class ServiceTarget(Target):
     secret_options: tuple[str, ...] = ()  # 秘密值旗標（只在 secret_setter 規則上檢查）
     rules: tuple[Rule, ...] = ()
     supported_note = ""  # 非空時，比對不到規則的指令視為不支援
+    api_policy: ApiPolicy | None = None  # 有設定時，<program> api 改由它檢查範圍與分級
 
     def __init__(self, service: ServiceConfig, extra_l2: tuple[str, ...] = ()):
         self.service = service
@@ -59,7 +68,14 @@ class ServiceTarget(Target):
         rule = self.match(argv)
         if rule is not None and rule.tier is FORBIDDEN:
             return Classification(FORBIDDEN, rule.reason)
-        result = Classification(rule.tier, rule.reason) if rule is not None else unmatched(argv)
+        if self._is_api(argv):
+            result = self.api_policy.classify(argv, self.service.scope)
+        elif rule is None:
+            result = unmatched(argv)
+        elif len(self.positionals(argv, rule)) < rule.min_positionals:
+            result = Classification(max(rule.tier, L2), rule.missing_reason)
+        else:
+            result = Classification(rule.tier, rule.reason)
         if result.tier < L2 and matches_extra_l2(self._extra_l2, argv):
             return Classification(L2, "符合設定檔 [policy] extra_l2，調為 L2")
         return result
@@ -79,23 +95,38 @@ class ServiceTarget(Target):
         option = next((o for o in self.scope_options if find_option(argv, (o,))[0]), None)
         if option:
             return f"範圍由設定檔決定（{self.service.scope}），不能自帶 {option}"
+        if self._is_api(argv):
+            return self.api_policy.problem(argv, self.service.scope)
         rule = self.match(argv)
         if rule is None and self.supported_note:
             return self.supported_note
+        if rule is not None and rule.secret_setter:
+            # 秘密指令先檢查秘密值，多餘的位置參數才不會落到下方會列出參數內容的範圍訊息
+            secret_problem = self.secret_value_problem(argv)
+            if secret_problem:
+                return secret_problem
         if rule is not None and rule.max_positionals is not None:
             extra = self.positionals(argv, rule)
             if len(extra) > rule.max_positionals:
                 return f"範圍由設定檔決定（{self.service.scope}），不能自帶 repo 或多餘的位置參數：{' '.join(extra)}"
+        if rule is not None and rule.positional_check is not None:
+            note = rule.positional_check(self.positionals(argv, rule))
+            if note:
+                return f"範圍由設定檔決定（{self.service.scope}），{note}"
         return ""
 
+    def _is_api(self, argv: list[str]) -> bool:
+        return self.api_policy is not None and argv[1:2] == ["api"]
+
     def positionals(self, argv: list[str], rule: Rule) -> list[str]:
+        value_options = self.value_options if rule.value_options is None else rule.value_options
         out, skip = [], False
         for token in argv[1 + len(rule.words) :]:
             if skip:
                 skip = False
                 continue
             if token.startswith("-"):
-                skip = token in self.value_options
+                skip = token in value_options
                 continue
             out.append(token)
         return out
@@ -122,6 +153,12 @@ class ServiceTarget(Target):
         rule = self.match(argv)
         if rule is None or not rule.secret_setter:
             return ""
+        if rule.max_positionals is not None and len(self.positionals(argv, rule)) > rule.max_positionals:
+            # 多出來的位置參數視為秘密值，訊息只說數量、不列出內容
+            names = (
+                "秘密名稱以 --name 指定，不能帶位置參數" if rule.max_positionals == 0 else "只能帶秘密名稱一個位置參數"
+            )
+            return f"{names}；秘密值一律以 stdin_secret 引用 services.env 的名稱"
         for option in self.secret_options:
             found, value = find_option(argv, (option,))
             if found and not self.allowed_secret_value(option, value):
@@ -157,12 +194,66 @@ class ServiceTarget(Target):
         return {"name": self.name, "scope": self.service.scope, "token_env": self.service.token_env}
 
 
+# 秘密指令專用的帶值旗標（依 gh、glab 1.135.0 的 --help）；只列確定帶值的旗標，布林旗標誤列會讓名稱被吃掉、值溜過
+_GH_SECRET_SET_VALUE_OPTIONS = (
+    "--app",
+    "-a",
+    "--body",
+    "-b",
+    "--env",
+    "-e",
+    "--env-file",
+    "-f",
+    "--repos",
+    "-r",
+    "--visibility",
+    "-v",
+)
+_GLAB_VARIABLE_VALUE_OPTIONS = ("--description", "-d", "--scope", "-s", "--type", "-t", "--value", "-v")
+
+
+def _no_url(positionals: list[str]) -> str:
+    """PR URL 會以自己的 repo 蓋過網關補上的 --repo，一律不收。"""
+    urls = [p for p in positionals if "://" in p]
+    return f"不能以 URL 指定 PR：{' '.join(urls)}" if urls else ""
+
+
 class GithubService(ServiceTarget):
     program = "gh"
     token_variable = "GH_TOKEN"
     scope_options = ("--repo", "-R", "--org", "-o", "--user", "-u")
-    value_options = ("--limit", "-L", "--branch", "-b", "--workflow", "-w", "--json", "--env", "-e", "--app", "-a")
+    value_options = (
+        "--limit",
+        "-L",
+        "--branch",
+        "-b",
+        "--workflow",
+        "-w",
+        "--json",
+        "--env",
+        "-e",
+        "--app",
+        "-a",
+        "--state",
+        "-s",
+        "--search",
+        "-S",
+        "--label",
+        "-l",
+        "--author",
+        "-A",
+        "--assignee",
+        "--base",
+        "-B",
+        "--head",
+        "-H",
+        "--jq",
+        "-q",
+        "--template",
+        "-t",
+    )
     secret_options = ("--body", "-b", "--env-file", "-f")
+    api_policy = GITHUB_API
     rules = (
         _r("secret list", L0, "列出 secret 名稱（不含值）"),
         _r("variable list", L0, "列出 Actions 變數"),
@@ -170,10 +261,19 @@ class GithubService(ServiceTarget):
         _r("run view", L0, "檢視 workflow 執行結果"),
         _r("workflow list", L0, "列出 workflow"),
         _r("workflow view", L0, "檢視 workflow"),
+        _r("pr list", L0, "列出 pull request", max_positionals=0, positional_check=_no_url),
+        _r("pr view", L0, "檢視 pull request", max_positionals=1, positional_check=_no_url),
         _r("workflow run", L1, "觸發 workflow_dispatch，可重複執行"),
         _r("run rerun", L1, "重新執行 workflow"),
         _r("run cancel", L1, "取消執行中的 workflow"),
-        _r("secret set", L2, "設定 secret 會改變 CI 設定", secret_setter=True),
+        _r(
+            "secret set",
+            L2,
+            "設定 secret 會改變 CI 設定",
+            max_positionals=1,
+            secret_setter=True,
+            value_options=_GH_SECRET_SET_VALUE_OPTIONS,
+        ),
         _r("secret delete", L2, "刪除 secret"),
         _r("variable set", L2, "設定 Actions 變數"),
         _r("variable delete", L2, "刪除 Actions 變數"),
@@ -190,16 +290,54 @@ class GitlabService(ServiceTarget):
     program = "glab"
     token_variable = "GITLAB_TOKEN"
     scope_options = ("--repo", "-R", "--group", "-g")
-    value_options = ("--per-page", "-P", "--page", "-p", "--branch", "-b", "--scope", "-s", "--type", "-t")
+    value_options = (
+        "--per-page",
+        "-P",
+        "--page",
+        "-p",
+        "--branch",
+        "-b",
+        "--scope",
+        "-s",
+        "--type",
+        "-t",
+        "--pipeline-id",
+        "--output",
+        "-F",
+    )
     secret_options = ("--value", "-v")
+    api_policy = GITLAB_API
     rules = (
         _r("variable list", L0, "列出 CI/CD 變數名稱"),
         _r("ci list", L0, "列出 pipeline"),
         _r("ci get", L0, "檢視 pipeline"),
+        _r(
+            "ci trace",
+            L0,
+            "讀取 job log（輸出經遮罩並截斷）",
+            max_positionals=1,
+            min_positionals=1,
+            missing_reason="glab ci trace 需指定 job，不指定會進互動選單",
+        ),
+        _r("schedule list", L0, "列出 pipeline 排程"),
         _r("ci run", L1, "觸發 pipeline，可重複執行"),
         _r("ci retry", L1, "重新執行 job"),
-        _r("variable set", L2, "設定 CI/CD 變數", secret_setter=True),
-        _r("variable update", L2, "更新 CI/CD 變數", secret_setter=True),
+        _r(
+            "variable set",
+            L2,
+            "設定 CI/CD 變數",
+            max_positionals=1,
+            secret_setter=True,
+            value_options=_GLAB_VARIABLE_VALUE_OPTIONS,
+        ),
+        _r(
+            "variable update",
+            L2,
+            "更新 CI/CD 變數",
+            max_positionals=1,
+            secret_setter=True,
+            value_options=_GLAB_VARIABLE_VALUE_OPTIONS,
+        ),
         _r("variable delete", L2, "刪除 CI/CD 變數"),
         _r("repo delete", FORBIDDEN, "glab repo delete 會刪除整個專案"),
         _r("repo archive", FORBIDDEN, "glab repo archive 會封存整個專案"),
