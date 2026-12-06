@@ -52,6 +52,12 @@ chmod 600 age-private.txt recipients.txt
 | `rclone.conf` | R2 remote（範例在 `backup.env.example` 底部，必須含 `no_check_bucket = true`） |
 | `recipients.txt` | 只有公鑰 |
 
+另外建立備份與記錄檔的目錄，讓第 3 節 crontab 的 `>> /opt/littleduck-api/backups/backup.log` 在第一次排程執行前就有目錄可寫（重導向在腳本啟動前執行，目錄不存在會直接失敗）：
+
+```bash
+ssh deploy@<主機> 'mkdir -p -m 700 /opt/littleduck-api/backups'
+```
+
 這些檔案不放進 api 的 `.env`，CD 的 scp 也不會覆寫它們。放好後確認主機上沒有私鑰：`! grep -rl AGE-SECRET-KEY /opt/littleduck-api/backup`。
 
 ## 3. 排程
@@ -115,7 +121,7 @@ ls -l /opt/littleduck-api/backups
    ```bash
    docker run --rm -i -v <私鑰檔路徑>:/key.txt:ro alpine:3.21 \
        sh -c 'apk add --no-cache -q age && age -d -i /key.txt' < restore/<備份檔名> \
-     | ssh deploy@<主機> 'docker exec -i littleduck-db sh -c "pg_restore --clean --if-exists --no-owner --exit-on-error -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\""'
+     | ssh deploy@<主機> 'docker exec -i littleduck-db sh -c "pg_restore --clean --if-exists --no-owner --single-transaction --exit-on-error -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\""'
    ```
 
 4. **啟動 api 並做健康檢查**：
@@ -125,7 +131,7 @@ ls -l /opt/littleduck-api/backups
    curl -fsS https://api.stevenshih-littleduck.com/health
    ```
 
-還原失敗時 api 保持停止，先排除原因（容器內 `pg_restore` 的錯誤訊息會顯示在本機終端）。
+`--single-transaction` 讓整個還原在同一個交易內執行：任何一步失敗都會整批回滾，Production 維持還原前的狀態，不會留下已被 DROP 的資料表。還原失敗時 api 保持停止，先排除原因（容器內 `pg_restore` 的錯誤訊息會顯示在本機終端）。
 
 ## 7. 還原演練
 
