@@ -13,11 +13,11 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：awaiting-approval <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 中檢查
-- **下一步**：等待 user 回覆合併，之後 Teshima 歸檔
-- **暫停原因**：高風險，等待 user 回覆合併
-- **更新**：主對話 — 2026-12-06 PR 中檢查第 1 輪通過
+- **階段**：archived <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 歸檔
+- **下一步**：合併（Teshima），合併後主對話執行 [OPS:post] 4.1、4.2
+- **暫停原因**：無
+- **更新**：integrator — 2026-12-06 歸檔（user 已回覆合併；規格同步 backend-deployment +2、frontend-delivery +1）
 
 ## 維運紀錄
 
