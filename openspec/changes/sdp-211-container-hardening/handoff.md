@@ -13,9 +13,9 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 前審查
-- **下一步**：Teshima 收尾
+- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 收尾（開 PR）
+- **下一步**：PR 中檢查
 - **暫停原因**：無
 - **更新**：主對話 — 2026-12-06 PR 前審查第 1 輪通過
 
@@ -81,3 +81,18 @@
 - **越界檢查**：本次只有 [BE] 任務；`deploy/web/`、`docs/` 由後端 Agent 寫入屬 design D7 已核准範圍；`frontend/` 無變動。
 - **風險**：高風險（Dockerfile、compose、deploy/**）。開跑時 18080 第一次 `ss` 出現 LISTEN，但 `docker ps` 只見本次容器佔用，推測是其他 session 的短暫佔用剛釋放；本次驗證結果來自本次容器。tmpfs 寫滿佔容器記憶體；Staging 實際行為由 4.1、4.2 確認。
 - **退回**：無。
+
+## integrator（Teshima）— 收尾
+
+- **重切前 SHA（OLD）**：`b608569d652d6ce2230871df93d91c71d6c6bb73`
+- **重切起點（FROM）**：`6afa1de7145b62cc8073ca64a2bc70ad94b12fe2`（merge-base origin/main）
+- **重切後 commit**：
+  - `dde7c01` feat(backend): 後端容器改以非 root 執行並加固、輪替 log（SDP-211）
+  - `a7fa805` feat(deploy): 前端 web 容器加固並輪替 log（SDP-211）
+  - `f180f2b` docs(runbook): 補容器加固設定與 log 保存說明（SDP-211）
+  - `8ff0818` docs(openspec): 新增 SDP-211 容器加固提案、規格、交接與審查紀錄
+- **tree 比對**：`git diff OLD HEAD` 為空
+- **PR**：https://github.com/StevenShih-0402/littleduck_website/pull/33
+- **附進 PR 的 review.md 備註**：2 條（皆 BE）
+- **風險**：高風險檔案（Dockerfile、compose、deploy/**），需 user 回覆合併；db 首次部署會重建容器（短暫停機）。
+- **收尾 HEAD**：`8ff08187b8620012f410b010a57d3ce8cb50d615`
