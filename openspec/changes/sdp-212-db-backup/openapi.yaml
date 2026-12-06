@@ -1,0 +1,6 @@
+openapi: 3.0.3
+info:
+  title: littleduck_website API — sdp-212-db-backup
+  version: 0.0.0
+  description: 本次無 API 變動。SDP-212 只新增主機端的資料庫備份與還原演練腳本、runbook，沒有新增或修改任何 HTTP 端點。
+paths: {}
