@@ -1,4 +1,6 @@
 # backend/docker-compose.staging.yml
+# 容器加固（SDP-211）：api 唯讀根檔案系統（寫入只有 /tmp 的 tmpfs 16m）、cap_drop ALL、no-new-privileges；
+# api、db 的 log 用 json-file 輪替（10m x 3，約 30MB 上限）。db 為官方 postgres 映像，需以 root 啟動後降權，本次不加固。
 # 後端 Staging：api＋PostgreSQL 16，由 CD（Woodpecker）同步到 Hetzner 主機的 /opt/littleduck-api-staging 後以 GHCR 映像啟動
 
 # 與 Production（docker-compose.prod.yml）完全獨立：不同的 project、容器名、資料庫 volume 與 .env，
@@ -6,11 +8,25 @@
 
 name: littleduck-api-staging
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   api:
     image: ${LITTLEDUCK_API_IMAGE:?LITTLEDUCK_API_IMAGE 未設定}
     container_name: littleduck-api-staging
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
     env_file: .env
     environment:
       DB_HOST: db
@@ -37,6 +53,7 @@ services:
     image: postgres:16
     container_name: littleduck-db-staging
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_USER: ${DB_USER:?DB_USER 未設定}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD 未設定}
