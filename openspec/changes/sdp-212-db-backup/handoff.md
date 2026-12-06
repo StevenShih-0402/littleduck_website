@@ -17,7 +17,7 @@
 - **最後完成**：PR 前審查
 - **下一步**：Teshima 收尾
 - **暫停原因**：無
-- **更新**：主對話 — 2026-12-06 23:32
+- **更新**：主對話 — 2026-12-07 00:41
 
 ## 維運紀錄
 
@@ -93,4 +93,42 @@
   - 補充：任務 3.1 驗證（`backend-bundle.sh production` 產出 `bundle/db-backup.sh`）通過，並已清除 `bundle/`、`.image-ref`；`sh -n deploy/backup/*.sh` 通過；`deployment-runbook.md` 有 2 處 runbook 連結。無截圖觀察點。
 - **核對**：[BE] 1.1–3.2 全勾；未勾選皆為 [OPS:post] 4.1–4.6（待維運）。worktree 乾淨、與 origin 一致。無 [FE]，越界檢查不適用；proposal.md 只有 `wip(SDP-212): 提案` commit。無 spec-sync.yaml。無規格免同步聲明。
 - **風險**：命中 `deploy/**`，整體為高風險；尚未在真實 R2 驗證（以本機路徑 remote 模擬），首次驗證在 4.3；執行驗證需要 Docker 與網路。
+- **退回**：無
+
+## integrator（Teshima）— 收尾
+
+- 重切前 SHA（OLD）：`c00bb1214413e9098354f289f0c2a41f4b62d60a`
+- 重切起點（FROM）：`6afa1de7145b62cc8073ca64a2bc70ad94b12fe2`
+- 重切後 commit：
+  - `d94a675` feat(backup): 備份腳本、異地上傳輪替、還原演練與測試
+  - `a264d29` feat(deploy): 部署包帶入備份腳本並新增 runbook
+  - `e0a759f` docs(openspec): 提案、規格與交接紀錄
+- tree 比對：`git diff OLD HEAD` 為空
+- PR：https://github.com/StevenShih-0402/littleduck_website/pull/34
+- 附進 PR 的 review.md 備註：5 條
+- 風險：命中 `deploy/**`，高風險
+- **收尾 HEAD**：`e0a759f520d850ad91471b77920538167253b2d5`
+
+## 主對話 — 高風險審批：user 要求修改 — 2026-12-07
+
+- **退回**：退回給後端（Yasumi），第 1 次。原因：高風險審批時 user 要求合併前先修 `review.md` 第 2 輪（PR 中）的 #1、#2：
+  - #1 `docs/db-backup-runbook.md` 2.3 節沒有建立 `/opt/littleduck-api/backups/`，crontab 的 `>> backups/backup.log` 在腳本啟動前就因目錄不存在而失敗。
+  - #2 `docs/db-backup-runbook.md` Production 還原的 `pg_restore --clean --if-exists --exit-on-error` 沒有 `--single-transaction`，中途失敗會留下已被 DROP 的表。
+
+## 後端（Yasumi）— 退回第 1 次修正 — 2026-12-07
+
+- #1 已修：runbook 2.3 節新增 `mkdir -p -m 700 /opt/littleduck-api/backups` 步驟與原因說明；tasks.md 4.2 的說明與手動指令同步建立 `backups/`（未勾選）。
+- #2 已修：Production 還原的 `pg_restore` 加 `--single-transaction`，runbook 註明失敗時整批回滾。
+- 驗證：`sh -n deploy/backup/*.sh` 通過、`sh deploy/backup/test-db-backup.sh` PASS。未動後端程式碼、未碰正式主機。
+
+## integrator（Teshima）— 檢查通過（退回第 1 次修正後重檢）— 2026-12-07
+
+- **後端（backend/）**：`gofmt -l .` 無輸出；`go vet ./...` 通過；`go test ./...` 全數 ok；`git diff` 對 backend 為空（未動 Go 程式碼）。migration 不適用。
+- **規格**：`openspec validate sdp-212-db-backup --strict` valid；`openspec validate --specs` 30 passed。
+- **變異測試**：略過（CLAUDE.md 未設定變異測試）。
+- **執行驗證（專案通用）**：啟動流程為 api／前端服務，與本次無關（design.md 已說明），略過。
+- **執行驗證（本次專屬）**：1. `sh deploy/backup/test-db-backup.sh` 最後一行 `PASS`、exit=0（通過）；2. `BACKUP_DB_CONTAINER=mygo-db sh deploy/backup/db-backup.sh deploy/backup/backup.env.example` 拒絕並點名 `mygo-db`、exit=1（通過）；3. 殘留容器計數 `0`（通過）。另 `sh -n deploy/backup/*.sh` 通過。無截圖觀察點。
+- **修正核對**：增量 diff（298d320..HEAD）只動 `docs/db-backup-runbook.md`、`tasks.md` 4.2 說明、`handoff.md`。#1：runbook 2.3 加 `mkdir -p -m 700 /opt/littleduck-api/backups`，4.2 同步；#2：還原 `pg_restore` 加 `--single-transaction` 並註明整批回滾。兩項皆已確認。
+- **核對**：未勾選皆為 [OPS:post] 4.1–4.6（待維運）。worktree 乾淨、與 origin 一致；越界檢查不適用；無 spec-sync.yaml；無規格免同步聲明。
+- **風險**：命中 `deploy/**`，整體高風險；尚未在真實 R2 驗證（4.3 首次驗證）；執行驗證需要 Docker 與網路。review.md 第 2 輪 #3–#7 仍為 PR 備註。
 - **退回**：無

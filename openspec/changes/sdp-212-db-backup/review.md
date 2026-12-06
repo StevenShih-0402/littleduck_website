@@ -17,3 +17,38 @@
 | 5 | BE | reviewer | 低 | 中 | `specs/db-backup/spec.md:11`；`deploy/backup/db-restore-drill.sh:42`、`:51` | 只備份網站的資料庫容器 | spec 說工具只操作 `littleduck-db*` 容器，但演練臨時容器叫 `littleduck-restore-drill-*`，歸檔後規格描述不精確。建議限定為「備份工具」或列為例外 | PR 備註 |
 
 - **結果**：通過
+
+## 第 2 輪 — PR 中 — 2026-12-07
+
+- **範圍**：origin/main...HEAD（PR 中第 1 輪）
+- **已審到**：e0a759f520d850ad91471b77920538167253b2d5（收尾 HEAD）
+- **審查指令**：
+  - PR 中：CI 全綠（`ci/woodpecker/pr/ci-backend`、`ci/woodpecker/pr/ci-frontend`）；`/code-review high /home/steven/side_projects/littleduck_website/wt/sdp-212-db-backup origin/main...HEAD`；/security-review 已跑（`claude -p "/security-review"`，無達門檻的漏洞，1 條強化備註）；reviewer 評定模式（已派）
+- **高風險檔案**：`deploy/backup/db-backup.sh`、`deploy/backup/db-restore-drill.sh`、`deploy/backup/test-db-backup.sh`、`deploy/backup/backup.env.example`、`deploy/ci/backend-bundle.sh`（命中 `deploy/**`）
+- **風險等級**：高 — 命中高風險檔案樣式 `deploy/**`；非破壞性 API 變更；/security-review 無成立的漏洞
+
+| # | 端 | 來源 | 嚴重度 | 信心度 | 檔案:行號 | 對應需求 | 說明 | 處理 |
+|---|----|------|--------|--------|-----------|---------|------|------|
+| 1 | BE | /code-review | 中 | 高 | `docs/db-backup-runbook.md:45-55`、`:70` | tasks 3.2；定時產生加密備份 | runbook 2.3 沒建 `backups/`，crontab 的 `>> backups/backup.log` 在腳本啟動前就因目錄不存在失敗，照 runbook 先裝 cron 會每晚靜默不備份（本次 tasks 4.3 先手動備份，不受影響）。建議 2.3 加 `mkdir -p -m 700 /opt/littleduck-api/backups` | PR 備註 |
+| 2 | BE | /code-review | 中 | 高 | `docs/db-backup-runbook.md:113-119` | tasks 3.2 | Production 還原的 `pg_restore --clean --if-exists --exit-on-error` 沒有 `--single-transaction`，串流中斷時已 DROP 的表無法回復。建議加 `--single-transaction` | PR 備註 |
+| 3 | BE | /code-review | 低 | 高 | `deploy/backup/db-backup.sh:27-29` | 無 | env 檔參數為不含斜線的相對路徑時，POSIX `.` 查 PATH，dash 報 not found 並非零退出。建議 source 前轉絕對路徑 | PR 備註 |
+| 4 | BE | /code-review、/security-review | 低 | 中 | `deploy/backup/db-backup.sh:11`、`:84-85`；`deploy/backup/db-restore-drill.sh:12`、`:66-67`；`docs/db-backup-runbook.md:18`、`:37`、`:116-117` | tasks 1.2 | `alpine:3.21` 為 tag，age 每次以 `apk add` 安裝未釘版本：鏡像站不可用時當天無備份；供應鏈強化建議（apk 有驗簽） | PR 備註 |
+| 5 | BE | /code-review | 低 | 高 | `deploy/backup/db-restore-drill.sh:65-71` | tasks 2.1 | 解密失敗時 pg_restore 先因空輸入失敗，訊息顯示「還原失敗」而非「解密失敗」 | PR 備註 |
+| 6 | BE | /code-review | 低 | 中 | `docs/db-backup-runbook.md:16`、`:45-72` | tasks 3.2 | runbook 設定步驟沒要求先部署、確認 `/opt/littleduck-api/db-backup.sh` 存在（本次 tasks 4.1 已先部署） | PR 備註 |
+| 7 | BE | /code-review | 低 | 中 | `deploy/backup/test-db-backup.sh:118`、`:137`、`:149`、`:157`、`:161` | 無 | `VAR=x run_backup` 在 sh 為 bash 時設定殘留，造成後續段誤報失敗；dash 下正常 | PR 備註 |
+
+- **結果**：通過
+
+## 第 3 輪 — PR 前 — 2026-12-07
+
+- **範圍**：e0a759f520d850ad91471b77920538167253b2d5..HEAD（退回第 1 次修正後的增量）
+- **已審到**：4f6b2b00475d3a40c9f5311a999a4884b50be783
+- **審查指令**：
+  - PR 前：reviewer 審查模式（已派）。核對第 2 輪 #1、#2：皆已修正（`--single-transaction` 與 `--clean --if-exists`、`--exit-on-error`、stdin 管線輸入相容）
+- **高風險檔案**：無（本輪增量只動 `docs/db-backup-runbook.md`、`tasks.md`、`handoff.md`；整個變更仍命中 `deploy/**`）
+
+| # | 端 | 來源 | 嚴重度 | 信心度 | 檔案:行號 | 對應需求 | 說明 | 處理 |
+|---|----|------|--------|--------|-----------|---------|------|------|
+| 1 | BE | reviewer | 低 | 中 | `openspec/changes/sdp-212-db-backup/tasks.md:45`（4.2）；`docs/db-backup-runbook.md:47` | tasks 4.2；備份檔與憑證的存取權限 | `mkdir -p -m 700` 只對新建目錄套用權限；`backup/`（憑證）若事先以 755 存在，不會被收緊為 700（原本的 `chmod 700` 會）。建議 mkdir 後補 `chmod 700 /opt/littleduck-api/backup /opt/littleduck-api/backups` | PR 備註 |
+
+- **結果**：通過
