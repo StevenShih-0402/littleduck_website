@@ -1,0 +1,9 @@
+openapi: 3.0.3
+info:
+  title: littleduck API — sdp-214-e2e-playwright
+  version: 0.0.0
+  description: |
+    本次無 API 變動。e2e 只呼叫既有端點（POST /api/v1/auth/login、POST /api/v1/comments、
+    POST /api/v1/payments、GET /api/v1/payments/{trade_no}、GET /api/v1/features、
+    GET /api/v1/admin/features、PUT /api/v1/features/{key}），契約以後端 Swagger 為準。
+paths: {}
