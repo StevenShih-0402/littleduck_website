@@ -13,9 +13,9 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 前審查
-- **下一步**：Teshima 收尾
+- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 收尾（開 PR）
+- **下一步**：PR 中檢查
 - **暫停原因**：無
 - **更新**：主對話 — 2026-12-06 23:50
 
@@ -90,3 +90,18 @@
 - **核對**：tasks 無未勾選項；無維運任務；wip commit 無越界；proposal.md 未被開發 Agent 改動；worktree 乾淨且與 origin 一致；無 `openspec/spec-sync.yaml`，規格同步不適用。
 - **風險**：compose 檔命中高風險樣式，整個變更為高風險；e2e 需外網與 chromium。
 - **退回**：無。
+
+---
+
+## integrator（Teshima）— 收尾
+
+- 重切前 SHA `OLD`：`73ad77931c71f1ca5d29515ef5435ac39f800d97`；重切起點 `FROM`：`6afa1de7145b62cc8073ca64a2bc70ad94b12fe2`
+- 重切後 commit：
+  - `a2cb421` docs(openspec): 提案、規格與交接紀錄
+  - `805e666` feat(api): e2e 專用 docker-compose 與環境說明
+  - `d538c2b` feat(web): Playwright e2e 測試
+- tree 比對：`git diff OLD HEAD` 為空。已 `--force-with-lease` 推送。
+- PR：https://github.com/StevenShih-0402/littleduck_website/pull/35
+- 附進 PR 的 review.md 備註：2 條（皆 FE，comments.spec.mjs）
+- 風險：compose 檔命中高風險樣式，整個變更為高風險（需 user 回覆「合併」）。
+- **收尾 HEAD**：`d538c2b930ef36f1b6652ae7bfd5c3f71f0ce6ac`
