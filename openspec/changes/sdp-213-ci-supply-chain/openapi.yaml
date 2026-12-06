@@ -1,0 +1,6 @@
+openapi: 3.0.3
+info:
+  title: littleduck_website API — sdp-213-ci-supply-chain
+  version: 0.0.0
+  description: 本次無 API 變動。SDP-213 只調整 CI／CD、Dockerfile、compose、Dependabot 與前端 npm 設定。
+paths: {}
