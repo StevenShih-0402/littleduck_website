@@ -13,9 +13,9 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 前審查
-- **下一步**：Teshima 收尾
+- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 收尾（開 PR）
+- **下一步**：PR 中檢查
 - **暫停原因**：無
 - **更新**：主對話 — 2026-12-07
 
@@ -122,3 +122,16 @@ docker run --rm --group-add "$(stat -c %g /var/run/docker.sock)" -v /var/run/doc
 - **規格免同步聲明**：無。
 - **風險**：命中高風險檔案樣式（`.woodpecker/**`、`deploy/**`、`**/Dockerfile`、compose），PR 中需 user 回覆「合併」；Trivy 0.77.0 與 govulncheck 為新增關卡；本機 `scan-*` exec 需 cron metadata。
 - 截圖暫存目錄：無。
+
+---
+
+## integrator（Teshima）— 收尾
+
+- 重切前 SHA `OLD`：`c78171acff8b87d89fe8b1a914daa0016a9d64ff`
+- 重切起點 `FROM`：`6afa1de7145b62cc8073ca64a2bc70ad94b12fe2`（無既有 PR，從分支起點重切）
+- 重切後 commit：`03ae6bb` feat(ci)、`0685525` feat(backend)、`783fcdc` feat(web)、`2434052` docs、`a7bf904` docs(openspec)
+- tree 比對：`git diff OLD HEAD` 為空
+- PR：https://github.com/StevenShih-0402/littleduck_website/pull/36
+- 附進 PR 的 review.md 備註：2 條
+- 風險：命中高風險檔案樣式，PR 中需 user 回覆「合併」；待 [OPS:post] 4.1、4.2
+- **收尾 HEAD**：`a7bf9049bc43f663c9d27a9c5adb42324e5274f5`
