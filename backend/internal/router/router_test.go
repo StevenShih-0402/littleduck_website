@@ -28,6 +28,7 @@ import (
 func newTestRouter() http.Handler {
 	cfg := &config.Config{}
 	cfg.Server.GinMode = "test"
+	cfg.Server.SwaggerEnabled = true
 	return newEngine(cfg, zap.NewNop(), nil, testDeps(deps{features: &stubFeatures{}}))
 }
 
@@ -663,5 +664,67 @@ func TestNew_AuditWriteFailureKeepsResponse(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("稽核寫入失敗不應影響登入，status = %d", rec.Code)
+	}
+}
+
+func TestNew_SwaggerNotMountedWhenDisabled(t *testing.T) {
+	// Arrange
+	cfg := &config.Config{}
+	cfg.Server.GinMode = "test"
+	cfg.Server.SwaggerEnabled = false
+	r := newEngine(cfg, zap.NewNop(), nil, testDeps(deps{features: &stubFeatures{}}))
+
+	// Act / Assert
+	for _, path := range []string{"/swagger/index.html", "/swagger/doc.json"} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s status = %d, want 404", path, rec.Code)
+		}
+	}
+	health := httptest.NewRecorder()
+	r.ServeHTTP(health, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if health.Code == http.StatusNotFound {
+		t.Error("/health 應照常掛載")
+	}
+}
+
+func TestNew_SwaggerDocJSONServedWhenEnabled(t *testing.T) {
+	r := newTestRouter()
+	rec := httptest.NewRecorder()
+
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/swagger/doc.json", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("/swagger/doc.json status = %d, want 200", rec.Code)
+	}
+}
+
+func TestNew_WarnsWhenReleaseJWTTTLTooLong(t *testing.T) {
+	cases := []struct {
+		name     string
+		mode     string
+		ttl      time.Duration
+		wantWarn bool
+	}{
+		{"release 且 24h", "release", 24 * time.Hour, true},
+		{"release 且 12h", "release", 12 * time.Hour, false},
+		{"release 且 2h", "release", 2 * time.Hour, false},
+		{"debug 且 24h", "debug", 24 * time.Hour, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			core, logs := observer.New(zap.WarnLevel)
+			cfg := &config.Config{}
+			cfg.Server.GinMode = tc.mode
+			cfg.Auth.JWTTTL = tc.ttl
+
+			New(cfg, zap.New(core), nil)
+
+			entries := logs.FilterField(zap.Duration("jwt_ttl", tc.ttl)).Len()
+			if got := entries == 1; got != tc.wantWarn {
+				t.Errorf("jwt_ttl warn 筆數 = %d, wantWarn %v", entries, tc.wantWarn)
+			}
+		})
 	}
 }

@@ -1,0 +1,11 @@
+openapi: 3.0.3
+info:
+  title: littleduck API — sdp-215-security-cleanup
+  version: "0.0.0-draft"
+  description: |
+    本次無 API 變動。
+
+    `/swagger/*any`（Swagger UI 文件頁面）改為依 `SWAGGER_ENABLED`／`GIN_MODE` 決定是否掛載，
+    release 模式預設回 404；它不屬於 API 契約，行為定義在 specs/backend-api-docs。
+    `POST /api/v1/auth/login` 的回應格式不變，只有 `expires_at` 依新的 `JWT_TTL` 預設值（2h）變短。
+paths: {}
