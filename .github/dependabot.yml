@@ -1,0 +1,89 @@
+# Dependabot 版本更新（SDP-213）
+# 每週一（台北時間）開 PR；minor／patch 合成一組，major 單獨一個 PR。
+# Dependabot 不支援 .woodpecker/*.yaml，該處的映像 digest 要在同一個 PR 內手動同步，
+# 程序見 docs/cicd.md「映像 digest 更新」。Dependabot PR 不走 /ship-issue，由 user 看 CI 後自行合併。
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Taipei
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      gomod-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Taipei
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      npm-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  # Dockerfile 基底映像
+  - package-ecosystem: docker
+    directories:
+      - /backend
+      - /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Taipei
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      docker-minor-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # Node 大版本升級另開 issue 處理（比照 SDP-164）
+      - dependency-name: node
+        update-types:
+          - version-update:semver-major
+
+  # compose 檔的 postgres 與 Woodpecker server／agent
+  - package-ecosystem: docker-compose
+    directories:
+      - /backend
+      - /deploy/woodpecker
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Taipei
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      compose-minor-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # postgres 大版本會改資料目錄格式，需要另開 issue 規劃升級
+      - dependency-name: postgres
+        update-types:
+          - version-update:semver-major

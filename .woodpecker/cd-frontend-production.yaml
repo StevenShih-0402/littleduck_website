@@ -12,13 +12,13 @@ when:
 
 steps:
   - name: verify-build
-    image: alpine:3.21
+    image: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
     commands:
       - apk add -q curl jq
       - sh deploy/ci/verify-commit-status.sh "${CI_REPO}" "${CI_COMMIT_SHA}"
 
   - name: bundle
-    image: alpine:3.21
+    image: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
     environment:
       FRONTEND_HOST:
         from_secret: frontend_host
@@ -28,7 +28,7 @@ steps:
       - sh deploy/ci/frontend-bundle.sh production
 
   - name: upload
-    image: appleboy/drone-scp:1.6.14
+    image: appleboy/drone-scp:1.6.14@sha256:0e0597678b948b0aa09888c66ac75af904cce81baf6af955208527d259c61818
     settings:
       host:
         from_secret: hetzner_host
@@ -40,7 +40,7 @@ steps:
       strip_components: 1
 
   - name: deploy
-    image: appleboy/drone-ssh:1.8.0
+    image: appleboy/drone-ssh:1.8.0@sha256:cd14570676f022faf800e7a92ef26025fcb834e0943c199b6a6aa8d8802e383f
     settings:
       host:
         from_secret: hetzner_host
@@ -52,7 +52,7 @@ steps:
         - sh /opt/littleduck-web/remote-deploy.sh /opt/littleduck-web docker-compose.prod.yml littleduck-web web
 
   - name: smoke
-    image: curlimages/curl:8.11.1
+    image: curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
     environment:
       FRONTEND_HOST:
         from_secret: frontend_host

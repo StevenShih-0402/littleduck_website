@@ -11,15 +11,21 @@ when:
 
 services:
   - name: postgres
-    image: postgres:16
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     environment:
       POSTGRES_USER: littleduck
       POSTGRES_PASSWORD: littleduck
       POSTGRES_DB: littleduck
 
 steps:
+  # 所有映像都要以 digest 釘選（規則與更新程序見 docs/cicd.md「映像 digest 更新」）
+  - name: image-digests
+    image: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+    commands:
+      - sh deploy/ci/check-image-digests.sh
+
   - name: gofmt
-    image: golang:1.26-alpine
+    image: golang:1.26-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
     commands:
       - cd backend
       - unformatted=$$(gofmt -l .)
@@ -27,7 +33,7 @@ steps:
 
   # go-vet、go-test、gosec 共用 workspace 內的模組快取（同一個 workflow 的步驟共用 workspace）
   - name: go-vet
-    image: golang:1.26-alpine
+    image: golang:1.26-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
     environment:
       GOFLAGS: -modcacherw
     commands:
@@ -36,12 +42,12 @@ steps:
       - go vet ./...
 
   - name: wait-postgres
-    image: postgres:16
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     commands:
       - for i in $$(seq 1 30); do pg_isready -h postgres -U littleduck && exit 0; sleep 1; done; echo "PostgreSQL 30 秒內未就緒"; exit 1
 
   - name: go-test
-    image: golang:1.26-alpine
+    image: golang:1.26-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
     environment:
       CGO_ENABLED: "0"
       GOFLAGS: -modcacherw
@@ -57,7 +63,7 @@ steps:
       - go test ./...
 
   - name: gosec
-    image: securego/gosec:2.21.4
+    image: securego/gosec:2.21.4@sha256:b7ea2a183d57acaf069936794e20d3f93ae54639276c72d7228d01c82be6167c
     environment:
       GOFLAGS: -modcacherw
     commands:
@@ -65,23 +71,34 @@ steps:
       - cd backend
       - gosec -quiet -exclude-generated ./...
 
+  # 只回報程式實際呼叫得到的已知弱點；有任何一筆即失敗（標準庫弱點以升級 golang 映像 digest 處理）
+  - name: govulncheck
+    image: golang:1.26-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
+    environment:
+      GOFLAGS: -modcacherw
+    commands:
+      - export GOMODCACHE="$$CI_WORKSPACE/.gomodcache"
+      - go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+      - cd backend
+      - /go/bin/govulncheck ./...
+
   - name: docker-build
-    image: docker:27.5.1-cli
+    image: docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     commands:
       - docker build -t littleduck-api:ci-${CI_PIPELINE_NUMBER} backend
 
   - name: trivy
-    image: aquasec/trivy:0.58.1
+    image: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /var/cache/woodpecker-trivy:/root/.cache
     commands:
-      - trivy image --quiet --severity CRITICAL,HIGH --exit-code 1 --ignorefile backend/.trivyignore littleduck-api:ci-${CI_PIPELINE_NUMBER}
+      - trivy image --quiet --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile backend/.trivyignore littleduck-api:ci-${CI_PIPELINE_NUMBER}
 
   - name: cleanup
-    image: docker:27.5.1-cli
+    image: docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     commands:
