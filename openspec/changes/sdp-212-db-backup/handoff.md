@@ -13,9 +13,9 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 前審查
-- **下一步**：Teshima 收尾
+- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 收尾（開 PR）
+- **下一步**：PR 中檢查
 - **暫停原因**：無
 - **更新**：主對話 — 2026-12-07 00:41
 
@@ -132,3 +132,16 @@
 - **核對**：未勾選皆為 [OPS:post] 4.1–4.6（待維運）。worktree 乾淨、與 origin 一致；越界檢查不適用；無 spec-sync.yaml；無規格免同步聲明。
 - **風險**：命中 `deploy/**`，整體高風險；尚未在真實 R2 驗證（4.3 首次驗證）；執行驗證需要 Docker 與網路。review.md 第 2 輪 #3–#7 仍為 PR 備註。
 - **退回**：無
+
+## integrator（Teshima）— 收尾（高風險審批退回修正後）
+
+- 重切前 SHA（OLD）：`db9b967f437770e53a9d4154462e1dc6537c0c39`
+- 重切起點（FROM）：`e0a759f520d850ad91471b77920538167253b2d5`
+- 重切後 commit：
+  - `1531a15` fix(docs): 修正 db-backup runbook 缺建 backups 目錄與還原未加單一交易
+  - `d985c6f` docs(openspec): 更新任務、交接與審查紀錄
+- tree 比對：`git diff OLD HEAD` 為空
+- PR：https://github.com/StevenShih-0402/littleduck_website/pull/34
+- 附進 PR 的 review.md 備註：新增第 3 輪 1 條（共 6 條）
+- 風險：命中 `deploy/**`，高風險；尚未在真實 R2／正式主機驗證
+- **收尾 HEAD**：`d985c6fef863a51bc848473ca2a9e9dfcfa1c3cd`
