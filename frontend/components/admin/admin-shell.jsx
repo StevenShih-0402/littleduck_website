@@ -18,7 +18,7 @@ import AdminFeatures from "./admin-features";
 
 function AdminLogin() {
   const router = useRouter();
-  const { login } = useLake();
+  const { login, sessionExpired } = useLake();
   const [username, setUsername] = React.useState("");
   const [pw, setPw] = React.useState("");
   const [err, setErr] = React.useState("");
@@ -53,6 +53,7 @@ function AdminLogin() {
             <div className="a-dim text-[11px] mono">lakeside · admin console</div>
           </div>
         </div>
+        {sessionExpired && <div className="text-[11px] mono mb-3" style={{ color: "#d14343" }}>✕ 登入已逾期，請重新登入</div>}
         <label className="block text-[12px] font-bold mb-1.5 ntc">管理員帳號</label>
         <input type="text" className="a-inp mb-3" value={username} placeholder="username" autoFocus
           onChange={e => setUsername(e.target.value)}

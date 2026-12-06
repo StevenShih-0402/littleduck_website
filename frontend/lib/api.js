@@ -2,6 +2,7 @@
 // 後端 API client：fetch 封裝、JWT token 保存與附帶、統一 {code,message,data} envelope 解析、401 自動登出
 
 import { resolveApiBaseUrl } from "./runtime-config.mjs";
+import { isSessionExpired } from "./auth-expiry.mjs";
 
 // base URL 每次請求才決定：執行期 /runtime-config.js 注入值 → 建置期 NEXT_PUBLIC_API_BASE_URL → 本機 8080 埠
 function getBaseUrl() {
@@ -27,7 +28,7 @@ export function clearToken() {
   try { sessionStorage.removeItem(TOKEN_KEY); } catch {}
 }
 
-// 401 時由 context 註冊的 handler 強制登出
+// 401 時由 context 註冊的 handler 強制登出；expired 表示原請求帶有權杖（工作階段逾期）
 let onUnauthorized = null;
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 
@@ -35,6 +36,7 @@ export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 async function request(method, path, body, extraHeaders) {
   const headers = { "Accept": "application/json", ...(extraHeaders || {}) };
   const token = getToken();
+  const hadToken = !!token;
   if (token) headers["Authorization"] = "Bearer " + token;
   const init = { method, headers };
   if (body !== undefined && body !== null) {
@@ -46,7 +48,7 @@ async function request(method, path, body, extraHeaders) {
 
   if (res.status === 401) {
     clearToken();
-    if (onUnauthorized) onUnauthorized();
+    if (onUnauthorized) onUnauthorized({ expired: isSessionExpired(res.status, hadToken) });
   }
 
   // 204 無內容（如瀏覽回報）
