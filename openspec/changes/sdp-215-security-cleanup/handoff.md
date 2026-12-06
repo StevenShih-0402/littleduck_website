@@ -13,9 +13,9 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 前審查
-- **下一步**：Teshima 收尾
+- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 收尾（開 PR）
+- **下一步**：PR 中檢查
 - **暫停原因**：無
 - **更新**：主對話 — 2026-12-07
 
@@ -102,3 +102,18 @@
 - 規格免同步聲明：無。
 - 風險：命中高風險樣式（`deploy/**`、`backend/docker-compose*.yml`、檔名含 auth）；本機無 jq（後端 Agent 以 docker jq 驗證 verify-commit-status 測試，本次未重跑）；前端逾期提示僅單元測試涵蓋。
 - 退回：無
+
+## integrator（Teshima）— 收尾
+
+- 重切前 SHA（OLD）：`a67ad85478c1c139cc0a6f5aa3d52c6608ae211b`
+- 重切起點（FROM）：`6afa1de7145b62cc8073ca64a2bc70ad94b12fe2`
+- 重切後 commit：
+  - `7cec407` feat(api): Swagger 改由 SWAGGER_ENABLED 條件掛載並補 JWT 效期警告與輪替測試（含變更目錄）
+  - `e1bbb38` chore(deploy): compose 移除預設密碼、移除 Drone 部署檔並更新 runbook 與文件
+  - `caa9dee` feat(web): 後台權杖逾期導回登入並顯示提示
+- tree 比對：`git diff OLD HEAD` 為空
+- PR：https://github.com/StevenShih-0402/littleduck_website/pull/37
+- 附進 PR 的 review.md 備註：2 條（皆 FE）
+- 風險：無新增
+
+**收尾 HEAD**：`caa9dee6f158292c8d9a6ecf035a4d8ff3fd3ab0`
