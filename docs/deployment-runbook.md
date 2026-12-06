@@ -5,7 +5,8 @@
 - 第 1–4 節：初次建置。Woodpecker、後端主機、前端主機的一次性設定，換主機或重建時才需要重做。
 - 第 5–6 節：日常發布與回滾。
 - 第 7 節：Staging 身分驗證。
-- 第 8–9 節：從 Drone 切換到 Woodpecker、GitHub branch protection。
+- 第 7a 節：JWT 秘鑰輪替。
+- 第 8–9 節：從 Drone 切換到 Woodpecker 的歷史紀錄與待辦清理、GitHub branch protection。
 
 流水線的階段與門檻見 [cicd.md](cicd.md)。
 
@@ -29,13 +30,13 @@
 
 ## 1. Woodpecker 初次建置
 
-Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/woodpecker`，經 mygo 的 Nginx 以 `ci.stevenshih-littleduck.com` 對外。部署檔在 `deploy/woodpecker/`，站台樣板是 `deploy/edge/woodpecker.conf.template`。從 Drone 切換的順序見第 8 節。
+Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/woodpecker`，經 mygo 的 Nginx 以 `ci.stevenshih-littleduck.com` 對外。部署檔在 `deploy/woodpecker/`，站台樣板是 `deploy/edge/woodpecker.conf.template`。從 Drone 切換的歷史見第 8 節。
 
-1. **量測記憶體**：server（上限 256M）與 agent（上限 128M）的常駐記憶體要和 Drone 並行到切換當天。
+1. **量測記憶體**：server（上限 256M）與 agent（上限 128M）的常駐記憶體要先量測，確認主機容得下。
    ```bash
    free -m
    ```
-   判準：`available` 小於 1.4 GB 時，先 `docker compose -f /opt/drone/docker-compose.yml stop drone-runner` 再起 Woodpecker。runner 停掉後 Drone 不會再跑建置；切換前本來就不合併其他 PR（第 8 節），所以沒有影響。
+   判準：`available` 小於 1.4 GB 時，先停掉不必要的容器釋放記憶體，再起 Woodpecker。
 2. **DNS 與憑證**：新增 `ci.stevenshih-littleduck.com` 的 A 記錄指向主機 IP，Cloudflare 代理狀態設為 **DNS only**（灰雲）。在主機上以 root 核發憑證，webroot 與 mygo 共用：
    ```bash
    certbot certonly --webroot -w /var/www/certbot -d ci.stevenshih-littleduck.com
@@ -94,7 +95,6 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
 | 症狀 | 原因 | 處理 |
 |------|------|------|
 | pipeline 一建立就 error，訊息提到 volumes 或 trusted | repo 的 Trusted 沒開 volumes | 以管理員帳號到 repo 設定開啟 Trusted → volumes，再按 Restart |
-| 推送的 commit 出現失敗的 Woodpecker status，訊息是找不到設定 | 該 commit 沒有 `.woodpecker/`（切換前的 `main`） | 切換前預期會發生，不影響 Drone；切換完成後不會再出現 |
 | PR 上沒有 Woodpecker check | webhook 沒建立或 OAuth token 失效 | 確認 GitHub repo 的 Settings → Webhooks 有 `/api/hook`；在 Woodpecker 登出後重新登入，再到 Webhooks 頁面 Redeliver |
 
 容器名稱是 `littleduck-woodpecker-server`、`littleduck-woodpecker-agent`，看記錄時用這兩個名稱。
@@ -114,10 +114,12 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
    ```
    兩個目錄各放一份 `.env`，欄位見 `backend/.env.example`：
    - `GIN_MODE=release`
+   - `JWT_TTL=2h`（權杖有效期；release 模式超過 12h 時啟動會寫一筆 `jwt_ttl` 警告日誌）。
+   - Staging 設 `SWAGGER_ENABLED=true`（仍在 Basic Auth 後面）；**Production 不設 `SWAGGER_ENABLED`**，未設定時 release 模式不掛載 `/swagger/`，設成 `true` 會公開 API 文件。
    - `DB_USER`、`DB_PASSWORD`、`DB_NAME` 兩環境各自產生，`DB_PASSWORD` 不可共用。
    - `DB_HOST` 由 compose 指定，不用填。
    - 綠界金流的值在 Staging 用測試商店，Production 用正式商店。
-2. **部署金鑰**：在本機產生 CD 專用的金鑰，不沿用 Jenkins 或 Drone 的那把，各自可以分開撤銷。
+2. **部署金鑰**：在本機產生 CD 專用的金鑰，不沿用舊 CI 的那把，各自可以分開撤銷。
    ```bash
    ssh-keygen -t ed25519 -f ~/.ssh/ci_deploy -C "woodpecker-deploy" -N ""
    ```
@@ -130,7 +132,6 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
    ```bash
    ssh -i ~/.ssh/ci_deploy -o IdentitiesOnly=yes deploy@<主機> 'echo ok'
    ```
-   Drone 時期的 `drone-deploy` 公鑰在切換觀察期結束後移除（第 8 節）；並行期間兩把公鑰同時存在。
 3. **GHCR 讀取權限**：主機的 `docker compose pull` 要能讀 GHCR。mygo 已用 `deploy` 帳號執行過 `docker login ghcr.io`，同一個 GitHub 帳號的 package 可以共用。若 package 是 private，確認那把 PAT 有 `read:packages`。
 4. **憑證**：兩個主機名各一張：
    ```bash
@@ -322,7 +323,7 @@ SDP-181 起，前端 Staging（`staging.stevenshih-littleduck.com`）與後端 S
      test -r /etc/nginx/edge-sites/littleduck-staging.htpasswd && echo Nginx worker 可讀   # 以 worker 帳號檢查；root 一定讀得到，檢查無意義
    ```
    沒有這個檔時 `install-sites.sh` 會以「帳密檔 … 不存在，請先依 runbook 建立」中止部署。
-2. **建 secret**：SDP-181 上線時建在 Drone；SDP-183 起改建在 Woodpecker（repo 設定 → Secrets，或 `woodpecker-cli repo secret add`），兩個都只開 `push` 事件，不開放 `pull_request`：
+2. **建 secret**：建在 Woodpecker（repo 設定 → Secrets，或 `woodpecker-cli repo secret add`），兩個都只開 `push` 事件，不開放 `pull_request`：
    - `staging_basic_auth`：`帳號:密碼`（與第 1 步相同）
    - `staging_gate_token`：在本機執行 `openssl rand -hex 32` 的輸出（必須是 32 字元以上的小寫十六進位，否則 `frontend-bundle.sh` 會失敗）
 3. **改前端 Staging 的 `.env`**：把 `/opt/littleduck-web-staging/.env` 改為 `API_BASE_URL=https://staging.stevenshih-littleduck.com`。下次部署重建容器時生效，不必手動重啟。
@@ -350,61 +351,44 @@ SDP-181 起，前端 Staging（`staging.stevenshih-littleduck.com`）與後端 S
 
 ### 已知限制
 
+- **Staging Swagger 需 `SWAGGER_ENABLED=true`**：後端 `.env` 未設定時 release 模式不掛載 `/swagger/`（回 404），Staging 的 `.env` 要設成 `true`。
 - **Staging Swagger 不能試打後台端點**：在 Swagger 的「Authorize」填 Bearer 權杖後，`Authorization` 標頭會被它佔用，Basic Auth 失效而回 401。後台端點改從前端 Staging 的後台操作測，或以 curl 經前端 Staging 的 `/api/` 帶通行 cookie 打：
   ```bash
   curl -H 'Cookie: ld_staging_gate=<通行值>' -H 'Authorization: Bearer <JWT>' https://staging.stevenshih-littleduck.com/api/v1/...
   ```
 - **綠界付款結果通知**（`POST https://api.staging.stevenshih-littleduck.com/api/v1/payments/ecpay/callback`）不需帳密，由後端 CheckMacValue 驗證；其餘路徑（含 `/health`、`/swagger/`）都要帳密。
 
-## 8. 從 Drone 切換
+## 7a. JWT 秘鑰輪替
 
-SDP-183 把 CI/CD 從 Drone 換成 Woodpecker。Woodpecker 先上線、在本變更的 PR 上驗證 CI，合併時一次切換 CD。Production 在整個過程中只有 user 按 Deploy 才會變動。
+後台登入的權杖以 `JWT_SECRET`（HS256）簽章。Staging 與 Production 各有自己的秘鑰，輪替程序相同，只寫程序、需要時才執行。
 
-### 上線前
+1. **產生新秘鑰**：`openssl rand -base64 48`。Staging 與 Production 各自產生，不可共用。
+2. **推送並重啟**：更新本機維運秘密檔 `~/.config/littleduck/secrets/littleduck/api-<環境>.env` 的 `JWT_SECRET`，經 `/ops api-<環境>` 推送 `.env` 並重啟 api 容器（需 user 核准）。
+3. **驗證**：健康檢查通過；以舊權杖呼叫任一受保護的後台端點回 `401`；重新登入成功。
+4. **影響**：輪替後所有現有登入立即失效，管理員要重新登入；沒有雙秘鑰過渡期（單一管理員，不需要）。
+5. **何時輪替**：秘鑰可能外洩（`.env` 外流、主機入侵）、人員或裝置異動時。權杖有效期 `JWT_TTL` 建議 `2h`；release 模式超過 12 小時時，後端啟動會寫一筆含 `jwt_ttl` 欄位的警告日誌，但不會拒絕啟動。
 
-1. 確認 SDP-181 已合併，Drone 上的 10 個 secret 都在使用中。
-2. 完成第 1 節「Woodpecker 初次建置」（含新部署金鑰與 10 個 secret）。
-3. 啟用 repo 之後到本變更合併之前，推到 `main` 的 commit 沒有 `.woodpecker/`，Woodpecker 會回報失敗的 status。這段期間**不要合併其他 PR**。Drone 的 Production 前置檢查只看 `continuous-integration/drone/push`，不受影響。
+## 8. 從 Drone 切換（歷史紀錄）
 
-### 切換
+CI/CD 已從 Drone 換成 Woodpecker，repo 內不再有 Drone 設定，也不能回滾到 Drone。
 
-1. 開 SDP-183 的 PR（內含 `.woodpecker/`、刪除 `.drone.yml`）。確認 PR 上出現 `ci/woodpecker/pr/ci-backend`、`ci/woodpecker/pr/ci-frontend` 且都成功，沒有新的 `continuous-integration/drone/pr`（Drone 在 PR 上找不到 `.drone.yml` 就不會建置）。
-   ```bash
-   gh pr checks <PR>
-   ```
-2. 依第 9 節設定 GitHub branch protection。
-3. 在 Drone 停用 repo（repo 的 Settings → Disable，或 `drone repo disable StevenShih-0402/littleduck_website`），停用會移除 Drone 的 webhook。確認 GitHub webhook 只剩 Woodpecker，再停掉 runner：
-   ```bash
-   gh api repos/StevenShih-0402/littleduck_website/hooks --jq '.[].config.url'   # 只剩 https://ci.stevenshih-littleduck.com/api/hook
-   docker compose -f /opt/drone/docker-compose.yml stop drone-runner
-   ```
-4. 合併 PR。確認 push pipeline 只有 `cd-backend-staging`、`cd-frontend-staging` 兩個 workflow 且都成功（含 SDP-181 的帳密冒煙）。
-5. 在 Staging 人工確認後 Deploy `production`（第 5 節），確認兩個 `cd-*-production` 成功，`https://stevenshih-littleduck.com/` 回 200，`/runtime-config.js` 指向正式後端。
-6. 再以 Target `prod` 觸發一次 Deploy，確認沒有任何部署 workflow 執行，並把 Woodpecker 的顯示方式補進 [cicd.md](cicd.md#deploy人工核准)。
-7. 依 cicd.md「各階段耗時」量測新流程，以新表取代 Drone 的數字，另開小 PR 提交。
+| 日期 | 事件 |
+|------|------|
+| 2026-11-20 | SDP-183 合併：Woodpecker 取代 Drone 的 CI/CD，刪除 `.drone.yml` |
+| 2026-11-30 | SDP-188 完成切換：Drone 停用、webhook 移除 |
+| 2026-12-06 | SDP-215：repo 清理，刪除 `deploy/drone/`、`deploy/edge/drone.conf.template`，移除 `render.sh` 用法中的 `DRONE_HOST` 與 `image-ref.sh` 的 `DRONE_COMMIT_SHA` fallback |
 
-### 回滾
+### 待辦：主機與外部帳號清理（另開 issue）
 
-切換第 4、5 步失敗，或觀察期內發現問題時：
+以下尚未執行；`drone-deploy` 公鑰由 SDP-215 的維運任務移除，不在此列。
 
-1. 在 GitHub revert SDP-183 的 PR（`.drone.yml` 回來）。
-2. 在 Drone 重新啟用 repo（webhook 會重建），`docker compose -f /opt/drone/docker-compose.yml start drone-runner`。
-3. 在 Woodpecker 停用 repo（webhook 移除）。
-4. branch protection 的必要 check 改回 `continuous-integration/drone/pr`。
-
-回滾不涉及 Production 的容器。如果已經用 Woodpecker 部署了有問題的版本，依第 6 節換回前一個 `<version>-<sha>`。
-
-### 觀察期後（建議 7 天，另開小 PR，高風險）
-
-- repo：刪除 `deploy/drone/`、`deploy/edge/drone.conf.template`，移除 `render.sh` 用法中的 `DRONE_HOST` 與 `image-ref.sh` 的 `DRONE_COMMIT_SHA` fallback，本節濃縮成歷史紀錄。
 - 主機：
   ```bash
   docker compose -f /opt/drone/docker-compose.yml down -v
   sudo rm -rf /opt/drone /var/cache/drone-trivy
-  rm /opt/edge-sites/littleduck-drone.conf   # 之後在 mygo 的 Nginx 容器內 nginx -t 並 reload
   ```
-  從 `/home/deploy/.ssh/authorized_keys` 移除 `drone-deploy` 公鑰。
-- 外部帳號：撤銷 Drone 用的 GHCR PAT 與 GitHub OAuth App，`sudo certbot delete --cert-name drone.stevenshih-littleduck.com`，刪除 `drone.` 的 DNS 記錄。
+- 站台與憑證，**順序不可顛倒**：先 `rm /opt/edge-sites/littleduck-drone.conf`，在 mygo 的 Nginx 容器內 `nginx -t` 並 reload；**之後**才 `sudo certbot delete --cert-name drone.stevenshih-littleduck.com`。先刪憑證會讓下次 reload 時整個 mygo Nginx 起不來。
+- 外部帳號：刪除 `drone.` 的 DNS 記錄，撤銷 Drone 用的 GitHub OAuth App 與 GHCR PAT。
 
 ## 9. GitHub branch protection
 

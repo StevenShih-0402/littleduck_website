@@ -158,14 +158,14 @@ PR 前審查通過後、開 PR 之前，另有選用的維運 `[OPS:pre]`（CI �
 Teshima「檢查」依本段把產品跑起來觀察。指令在 worktree 根目錄執行。
 
 - **啟動**：
-  - 後端：`API_PORT=18080 docker compose -f backend/docker-compose.yml -p "ld-check-$(basename "$PWD")" up -d --build`
+  - 後端：`ADMIN_PASSWORD=ld-check-admin API_PORT=18080 docker compose -f backend/docker-compose.yml -p "ld-check-$(basename "$PWD")" up -d --build`
   - 前端：`(cd frontend && npm ci && npm run build && { nohup ./node_modules/.bin/next start -p 3100 > /tmp/ld-next.log 2>&1 & echo $! > /tmp/ld-next.pid; })`
 - **就緒檢查**（等待上限 60 秒）：`curl -fsS localhost:18080/health` 與 `curl -fsS -o /dev/null localhost:3100/`
 - **觀察點**：
   - `curl -s localhost:18080/health` → `{"status":"ok","database":"up"}`
   - `curl -s -o /dev/null -w '%{http_code}' localhost:18080/api/v1/articles` → `200`
   - `curl -s -o /dev/null -w '%{http_code}' localhost:3100/blog/a1` → `200`
-- **停止**：`API_PORT=18080 docker compose -f backend/docker-compose.yml -p "ld-check-$(basename "$PWD")" down -v` 與 `kill "$(cat /tmp/ld-next.pid)"`（直接執行 `node_modules/.bin/next` 而非 `npx`，pid 檔記到的才是服務本身；也不要用 `pkill -f`，會連下指令的 shell 一起比對到）
+- **停止**：`ADMIN_PASSWORD=ld-check-admin API_PORT=18080 docker compose -f backend/docker-compose.yml -p "ld-check-$(basename "$PWD")" down -v` 與 `kill "$(cat /tmp/ld-next.pid)"`（直接執行 `node_modules/.bin/next` 而非 `npx`，pid 檔記到的才是服務本身；也不要用 `pkill -f`，會連下指令的 shell 一起比對到）
 
 後端用 18080 埠，避開本機常被佔用的 8080；同一時間只能檢查一個 worktree。本次變更特有的觀察點由 Hikaru 寫在 `design.md` 的「## 執行驗證觀察點」，Teshima 兩者都跑。截圖觀察點的格式與注意事項見 `docs/multi-agent-workflow.md`。
 
