@@ -1,0 +1,77 @@
+# backend/docker-compose.e2e.yml
+# 只供本機 e2e（Playwright）使用，不被 CD 引用，也不可用於 Staging／Production。
+# 檔內所有金鑰都是 Cloudflare Turnstile 與綠界官方公開的測試值，不是秘密。
+# 啟動：docker compose -f backend/docker-compose.e2e.yml -p ld-e2e up -d --build --wait
+# 拆除：docker compose -f backend/docker-compose.e2e.yml -p ld-e2e down -v
+
+x-api: &api
+  build: .
+  image: ld-e2e-api
+  environment: &api-env
+    PORT: "8080"
+    GIN_MODE: release
+    DB_HOST: db
+    DB_PORT: "5432"
+    DB_USER: littleduck
+    DB_PASSWORD: littleduck
+    DB_NAME: littleduck
+    DB_SSLMODE: disable
+    LOG_LEVEL: info
+    CORS_ALLOWED_ORIGINS: "http://localhost:3200"
+    # 綠界 stage 官方測試特店
+    ECPAY_MERCHANT_ID: "3002607"
+    ECPAY_HASH_KEY: "pwFHCqoQZGmho4w6"
+    ECPAY_HASH_IV: "EkRm7iFT261dpevs"
+    ECPAY_ENV: stage
+    ECPAY_RETURN_URL: "http://localhost:18090/api/v1/payments/ecpay/callback"
+    ECPAY_CLIENT_BACK_URL: "http://localhost:3200/sponsor/result"
+    ADMIN_USERNAME: admin
+    ADMIN_PASSWORD: admin1234
+    JWT_SECRET: e2e-only-jwt-secret-not-for-production
+    JWT_TTL: 1h
+    # 不設 TRUSTED_PROXIES：沿用預設私有網段，Docker 閘道可信任，e2e 才能以 X-Forwarded-For 模擬 IP
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+    start_period: 5s
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: littleduck
+      POSTGRES_PASSWORD: littleduck
+      POSTGRES_DB: littleduck
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U littleduck -d littleduck"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  # Turnstile secret 固定通過
+  api:
+    <<: *api
+    ports:
+      - "18090:8080"
+    environment:
+      <<: *api-env
+      TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Turnstile secret 固定失敗；等 api 就緒後才啟動，避免兩個行程同時對空資料庫 AutoMigrate
+  api-ts-fail:
+    <<: *api
+    ports:
+      - "18091:8080"
+    environment:
+      <<: *api-env
+      TURNSTILE_SECRET_KEY: "2x0000000000000000000000000000000AA"
+    depends_on:
+      api:
+        condition: service_healthy
