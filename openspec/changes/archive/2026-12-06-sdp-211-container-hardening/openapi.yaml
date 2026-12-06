@@ -1,0 +1,6 @@
+openapi: 3.0.3
+info:
+  title: littleduck API — sdp-211-container-hardening
+  version: 0.0.0
+  description: 本次無 API 變動。SDP-211 只調整後端與前端容器的執行設定（非 root、唯讀根檔案系統、capability、log 輪替），不新增或修改任何端點。
+paths: {}

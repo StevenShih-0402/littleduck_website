@@ -1,4 +1,6 @@
 # deploy/web/docker-compose.prod.yml
+# 容器加固（SDP-211）：唯讀根檔案系統，可寫路徑只有 tmpfs（/tmp 16m、/app/.next/cache 32m，用量計入記憶體上限）；
+# cap_drop ALL、no-new-privileges；log 用 json-file 輪替（10m x 3）。映像本身以 USER node 執行。
 # 前端 Production：Next.js standalone 映像，由 CD（Woodpecker）同步到 Hetzner 主機的 /opt/littleduck-web 後以 GHCR 映像啟動
 
 # 主機前置（見 docs/deployment-runbook.md「前端主機初次建置」）：
@@ -9,11 +11,26 @@
 
 name: littleduck-web
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   web:
     image: ${LITTLEDUCK_WEB_IMAGE:?LITTLEDUCK_WEB_IMAGE 未設定}
     container_name: littleduck-web
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+      - /app/.next/cache:size=32m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
     env_file: .env
     environment:
       NODE_OPTIONS: --max-old-space-size=192
