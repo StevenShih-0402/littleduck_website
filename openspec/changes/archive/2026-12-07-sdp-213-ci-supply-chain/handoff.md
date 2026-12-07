@@ -135,3 +135,10 @@ docker run --rm --group-add "$(stat -c %g /var/run/docker.sock)" -v /var/run/doc
 - 附進 PR 的 review.md 備註：2 條
 - 風險：命中高風險檔案樣式，PR 中需 user 回覆「合併」；待 [OPS:post] 4.1、4.2
 - **收尾 HEAD**：`a7bf9049bc43f663c9d27a9c5adb42324e5274f5`
+
+## Yasumi：rebase 衝突處理（合併衝突，user 指定）
+
+- `git rebase origin/main` 僅 `backend/docker-compose.yml`（commit 0685525）衝突：main（SDP-211）為 db 加了 `logging: *default-logging`，本分支把 db image 釘選 digest。
+- 解法：以 main 版本為準，db 的 image 換成 `postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a`，保留 `logging: *default-logging`，其他不動。
+- 驗證：`deploy/ci/check-image-digests.sh`（61 個映像皆釘選）、`deploy/ci/test-check-image-digests.sh`（ALL PASS）、`gofmt -l .` 無輸出、`go vet ./...`、`go test ./...` 全通過；`docker compose config` 可解析且 db image 帶 digest。
+- 已以 `--force-with-lease` 推送，rebase 後 HEAD 為 bab8841。
