@@ -50,3 +50,22 @@
 | — | — | — | — | — | — | — | 無發現（db 釘 digest、拿掉 image: ld-e2e-api 符合規格與 design D1） | — |
 
 - **結果**：通過
+
+## 第 2 輪 — PR 中 — 2026-12-08 00:36
+
+- **範圍**：269868f..HEAD（269868f 為第 1 輪收尾 HEAD d538c2b 經合併隊列 rebase 後的對應 commit）
+- **已審到**：bade1b8ece867a52a2a3fcfd2fdc1fb2d2c72653（收尾 HEAD）
+- **審查指令**：
+  - PR 中：CI 全綠（Woodpecker pipeline 82，ci-backend、ci-frontend）；`/code-review high /home/steven/side_projects/littleduck_website/wt/sdp-214-e2e-playwright 269868f..HEAD`；/security-review 已跑（無 HIGH／MEDIUM，僅重提埠綁定加固）；reviewer 評定模式（已派）
+- **高風險檔案**：backend/docker-compose.e2e.yml（命中 `backend/docker-compose*.yml`）
+- **風險等級**：高 — 命中高風險檔案樣式 `backend/docker-compose*.yml`；非破壞性 API 變更；/security-review 無成立的漏洞
+
+| # | 端 | 來源 | 嚴重度 | 信心度 | 檔案:行號 | 對應需求 | 說明 | 處理 |
+|---|----|------|--------|--------|-----------|---------|------|------|
+| 1 | 流程紀錄 | /code-review | 低 | 中 | openspec/changes/archive/2026-12-08-sdp-214-e2e-playwright/handoff.md:16-19 | CLAUDE.md 交接規則 | 歸檔目錄 handoff 階段為 pr-checking（重走流程刻意設定），.linear.md 為 archived，兩者不一致；中斷接續者須讀歸檔路徑。建議合併後把階段改回 archived 並註明歸檔已完成 | PR 備註 |
+| 2 | BE | /code-review | — | — | backend/docker-compose.e2e.yml:7-8、55-56、67-68 | 無 | 兩服務各自建置、down -v 不清映像 | 不成立：本機效率問題，原本就有 dangling 映像，與 CI 主機磁碟無關；同 PR 中第 1 輪 #6 |
+| 3 | BE | /code-review | — | — | backend/docker-compose.e2e.yml:58、70 | 無 | 埠綁所有網卡 | 不成立：與 PR 中第 1 輪 #8 重複 |
+| 4 | 歸檔文件 | /code-review | — | — | openspec/changes/archive/2026-12-08-sdp-214-e2e-playwright/design.md:47 | 無 | design D1 未反映 digest 與映像名移除 | 不成立：postgres:16 釘 digest 後仍正確，D1 未提映像名；handoff 為只追加歷史，第 117 行已記修正 |
+| 5 | BE | /security-review | — | — | backend/docker-compose.e2e.yml:58、70 | 無 | 埠綁所有網卡加固 | 不成立：與 PR 中第 1 輪 #8 重複；backend/docker-compose.yml 不在本輪範圍 |
+
+- **結果**：通過（無退回）
