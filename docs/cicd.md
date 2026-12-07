@@ -17,12 +17,15 @@ main 推送 → CD Staging（建映像 → Trivy → 推 GHCR → 部署 → 冒
 |----------|------|------|-----------------------|
 | `ci-backend` | PR 開啟／更新（目標 `main`） | — | `ci/woodpecker/pr/ci-backend` |
 | `ci-frontend` | 同上 | — | `ci/woodpecker/pr/ci-frontend` |
+| `scan-backend` | cron `weekly-scan`（分支 `main`，每週一台北 03:00） | — | `ci/woodpecker/cron/scan-backend` |
+| `scan-frontend` | 同上 | — | `ci/woodpecker/cron/scan-frontend` |
 | `cd-backend-staging` | 推送到 `main` | 無（不等 CI，見下方「為什麼 push 不重跑 CI」） | `ci/woodpecker/push/cd-backend-staging` |
 | `cd-frontend-staging` | 推送到 `main` | 同上 | `ci/woodpecker/push/cd-frontend-staging` |
 | `cd-backend-production` | Deploy，Target 為 `production` | 該 commit 的 `ci/woodpecker/push/*` 全部成功 | `ci/woodpecker/deployment/cd-backend-production` |
 | `cd-frontend-production` | 同上 | 同上 | `ci/woodpecker/deployment/cd-frontend-production` |
 
 - 每個 workflow 各自以 GitHub commit status 回報。PR 上會看到 `ci/woodpecker/pr/ci-backend` 與 `ci/woodpecker/pr/ci-frontend` 兩個 check，`gh pr checks` 也讀得到；agent-team 的 `/ship-issue` 在「PR 中」第一步就是等這兩個 check。GitHub branch protection 把這兩個設為必要 check（runbook「GitHub branch protection」）。
+- `scan-*` 的結果只呈現在 Woodpecker 介面與 `main` HEAD 的 commit status，**不影響** `verify-commit-status.sh`（只看 `ci/woodpecker/push/*`）與 branch protection（只要求 `pr/*`），所以排程掃描失敗不會擋 Production 部署。
 - agent 的 `WOODPECKER_MAX_WORKFLOWS` 是 1，同一個 pipeline 的 workflow 依序執行。
 - 本 repo 在 Woodpecker 的 Trusted 只開 **volumes**（步驟掛主機 docker.sock 與 Trivy 快取），Require approval 為 **forks**（fork 來的 PR 要擁有者核准才跑）。部署用 secret 只開 `push`、`deployment` 事件，PR 拿不到。
 - YAML 內的 shell 變數寫成 `$$VAR`，避免被 Woodpecker 的變數替換吃掉。
@@ -44,37 +47,91 @@ main 推送 → CD Staging（建映像 → Trivy → 推 GHCR → 部署 → 冒
 
 | 階段 | 指令 | 失敗時 |
 |------|------|--------|
+| image-digests | `sh deploy/ci/check-image-digests.sh`：所有 `.woodpecker/`、Dockerfile、compose 的映像都要 `name:tag@sha256:…`（自家映像的 `${…}` 變數引用放行） | 有未釘選的映像即中止，列出「檔案:行號」 |
 | gofmt | `gofmt -l .` 有輸出即失敗，並列出未格式化的檔案 | 中止 |
 | go-vet | `go vet ./...` | 中止 |
 | wait-postgres | 等臨時 PostgreSQL 16 service 就緒（30 秒上限） | 中止 |
 | go-test | `go test ./...`，`DB_*` 指向臨時 PostgreSQL | 任一測試失敗即中止 |
 | gosec | `gosec -quiet -exclude-generated ./...`（對應 mygo 的 Bandit） | 有任何 finding 即中止 |
+| govulncheck | `go install golang.org/x/vuln/cmd/govulncheck@v1.10.0` 後 `govulncheck ./...`，只回報程式實際呼叫得到的已知弱點 | 有任何一筆即中止（結束碼 3）；以升級模組或 `golang` 映像 digest 處理，不加忽略參數 |
 | docker-build | `docker build -t littleduck-api:ci-<pipeline 編號> backend` | 中止 |
-| trivy | `trivy image --severity CRITICAL,HIGH --exit-code 1 --ignorefile backend/.trivyignore` | 有未登記的 CRITICAL／HIGH 即中止 |
+| trivy | `trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile backend/.trivyignore` | 有未登記且**已有修正版本**的 CRITICAL／HIGH 即中止 |
 | cleanup | 刪除本次建出的映像 | 不論成敗都執行 |
 
 - 臨時 PostgreSQL 是 Woodpecker 的 `services`，workflow 結束後自動移除。
-- go-vet、go-test、gosec 以 `GOMODCACHE=$CI_WORKSPACE/.gomodcache` 共用模組快取（同一個 workflow 的步驟共用 workspace）。
+- go-vet、go-test、gosec、govulncheck 以 `GOMODCACHE=$CI_WORKSPACE/.gomodcache` 共用模組快取（同一個 workflow 的步驟共用 workspace）。
 
 ### 前端（`ci-frontend`）
 
 | 階段 | 指令 | 失敗時 |
 |------|------|--------|
-| install | `npm ci` | 中止 |
+| install | `npm ci`（`frontend/.npmrc` 設 `ignore-scripts=true`，不執行任何套件的 install script，見「前端 install script」） | 中止 |
 | lint | `npm run lint`（ESLint，`eslint-config-next/core-web-vitals`） | 有 error 等級的違規即中止；warning 不擋 |
 | typecheck | `npm run typecheck`（`tsc --noEmit`，以 `jsconfig.json` 的 `checkJs` 檢查 JS） | 有型別錯誤即中止 |
 | test-design | `npm run test:design` | 中止 |
 | audit | `npm audit --audit-level=high` | 有 high 以上弱點即中止 |
 | docker-build | `docker build -t littleduck-web:ci-<pipeline 編號> frontend`（Dockerfile 內執行 `npm ci` 與 `next build`） | 中止 |
-| trivy | `trivy image --severity CRITICAL,HIGH --exit-code 1 --ignorefile frontend/.trivyignore` | 有未登記的 CRITICAL／HIGH 即中止 |
+| trivy | `trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile frontend/.trivyignore` | 有未登記且**已有修正版本**的 CRITICAL／HIGH 即中止 |
 | cleanup | 刪除本次建出的映像 | 不論成敗都執行 |
 
 沒有獨立的 `npm run build` 階段：正式建置在 docker-build 內的 `next build` 進行，原本兩者各跑一次 `next build`。lint 與 typecheck 仍排在建置之前。本機檢查（CLAUDE.md「檢查指令」）仍要跑 `npm run build`。
+
+- `--ignore-unfixed`：上游還沒有修正版本的弱點不擋 CI（沒有可升級的版本，擋了也無從處理）；有修正版本的照樣擋。這會讓「沒有修正的高風險弱點」從 CI 看不到，所以另有每週排程掃描。想看全貌時在本機不加此參數掃一次：`trivy image --severity CRITICAL,HIGH <映像>`。
+- Trivy 版本與 digest 見各 workflow；升級時 CI、CD Staging、`scan-*` 六處要用同一個。
 
 ### 弱點例外登記
 
 - **Trivy**：後端登記在 `backend/.trivyignore`、前端登記在 `frontend/.trivyignore`，一行一個 CVE。上一行用註解寫明理由、確認日期與預計移除條件。只有在人工確認是誤判或可接受風險後才登記。
 - **npm audit**：沒有例外清單。遇到無法即時升級的弱點，另開 issue 處理，不要降低門檻。
+
+### 排程弱點掃描（`scan-backend`、`scan-frontend`）
+
+CI 的 Trivy 只在 PR 與 CD Staging 時跑；映像上線後才公布的弱點，要靠每週排程掃描發現。
+
+- 觸發：Woodpecker repo 的 cron `weekly-scan`（分支 `main`，每週一台北 03:00，即 UTC 週日 19:00）。workflow 以 `when: event: cron` 加 `cron: weekly-scan` 過濾，日後新增其他 cron 不會觸發掃描。cron 在 Woodpecker 介面（repo 設定 → Crons）或維運網關建立，workflow 檔要先合併到 `main` 才讀得到。
+- 內容：以 `main` 當下的原始碼建置映像（build）→ Trivy（參數同 CI，含 `--ignore-unfixed`）→ cleanup。基底映像由 digest 固定，所以結果等同掃描 Staging 上的映像，不需要從 GHCR 拉映像，也不使用任何 secret。前後端是兩個獨立 workflow，一邊失敗不影響另一邊。
+- 失敗時：Woodpecker 介面顯示紅色，`main` HEAD 出現 `ci/woodpecker/cron/scan-*` 失敗狀態；目前沒有主動通知，建立 cron 後請每週看一眼。處理方式同 CI：升級有問題的套件或基底映像 digest；確認為誤判才登記 `.trivyignore`。
+- 手動觸發：Woodpecker 介面的 cron 頁面按「Run now」。
+
+### 映像 digest 更新
+
+所有第三方映像都寫成 `name:tag@sha256:<digest>`（digest 取 multi-arch index，不取單一平台）。保留 tag 讓人看得懂版本，Dependabot 也靠 tag 判斷版本線。自家映像（`littleduck-api`、`littleduck-web`）由 CD 以 `${LITTLEDUCK_*_IMAGE}` 帶入，不在此規則內。`ci-backend` 的 `image-digests` 步驟會擋下未釘選的映像。
+
+取得 digest：
+
+```bash
+docker buildx imagetools inspect <name:tag> --format '{{.Manifest.Digest}}'
+```
+
+更新程序：
+
+1. Dependabot 開出 Dockerfile 或 compose 的映像 PR 時，**同一個 PR 內**把 `.woodpecker/` 中相同 `name:tag` 的 digest 一起換掉（`golang`、`node`、`postgres`、`alpine` 同名映像在各檔要一致，govulncheck 判斷標準庫弱點用的 Go 版本才會等於實際建置的版本）。Dependabot 不讀 `.woodpecker/*.yaml`，這一步要人工做；可用 `grep -rn '<name>:<tag>@' .woodpecker backend frontend deploy` 找出所有位置。
+2. 工具映像（`aquasec/trivy`、`securego/gosec`、`docker`、`appleboy/drone-*`、`curlimages/curl`、`woodpeckerci/*`）每季或有安全公告時手動更新：查新版本 → 取 digest → 全 repo 取代 → 跑 `sh deploy/ci/check-image-digests.sh`。
+3. Trivy 另外確認 Docker Hub 與 `ghcr.io/aquasecurity/trivy` 同一個 tag 的 digest 相同。
+
+### Dependabot
+
+設定在 `.github/dependabot.yml`，每週一（Asia/Taipei）檢查：
+
+| 生態 | 目錄 | 內容 |
+|------|------|------|
+| `gomod` | `/backend` | Go 模組 |
+| `npm` | `/frontend` | npm 套件 |
+| `docker` | `/backend`、`/frontend` | Dockerfile 基底映像 |
+| `docker-compose` | `/backend`、`/deploy/woodpecker` | postgres、Woodpecker server／agent |
+
+- 每個生態同時最多 5 個 PR；minor 與 patch 合成一個 PR，major 單獨一個。commit 前綴 `chore(deps)`，label `dependencies`。
+- `postgres`（大版本會改資料目錄格式）與 `node` 的 semver-major 不提 PR，大版本升級另開 issue。
+- Dependabot PR **不走 `/ship-issue`**：由 user 看 CI 結果後自行合併。Dockerfile 基底映像的 PR 要先依上一節把 `.woodpecker/` 的 digest 同步進同一個 PR 再合併。
+- GitHub 的 Dependabot alerts 與 security updates 由維運網關開啟（SDP-213 任務 4.2）。
+
+### 前端 install script
+
+`frontend/.npmrc` 設定 `ignore-scripts=true`，`npm ci` 不會執行任何套件的 `preinstall`／`install`／`postinstall`，降低套件被投毒時在 CI 與映像建置中執行任意程式的風險。`frontend/Dockerfile` 的 deps 階段也會複製 `.npmrc`，兩處行為一致。
+
+- 目前不需要白名單：唯一帶 install script 的 `fsevents` 只在 macOS 安裝，且附預編譯檔。
+- 日後有套件確實需要 install script 時（npm 沒有原生的允許清單）：在 `npm ci` 之後明確執行 `npm rebuild <套件>`（`ci-frontend`、`frontend/Dockerfile`、本機說明三處同步），並在 `frontend/.npmrc` 註解登記套件、理由與確認日期。
+- `ignore-scripts` 也會略過 `npm run <x>` 的 `pre<x>`／`post<x>` 鉤子。**不要新增 `pre*`／`post*` 腳本**，把步驟寫進腳本本身。
 
 ### 在本機跑 CI
 
@@ -92,6 +149,10 @@ docker run --rm --group-add "$(stat -c %g /var/run/docker.sock)" \
   `docker run --rm -v "$PWD:/w" alpine:3.21 chown -R "$(id -u):$(id -g)" /w/.gomodcache /w/frontend/node_modules`
   不再需要時以 `docker run --rm -v "$PWD:/w" alpine:3.21 rm -rf /w/.gomodcache` 刪除模組快取。
 - Trivy 快取會建立在本機的 `/var/cache/woodpecker-trivy`（root 擁有），不需要時以 `docker run --rm -v /var/cache:/c alpine:3.21 rm -rf /c/woodpecker-trivy` 刪除。
+- 排程掃描要用 cron 事件 exec。CLI 沒有指定 cron 名稱的旗標，改用 `--metadata-file` 帶入（檔案放在掛載的目錄內）：
+  `echo '{"curr":{"event":"cron","cron":"weekly-scan","commit":{"branch":"main"}}}' > meta-cron.json`
+  `docker run --rm --group-add "$(stat -c %g /var/run/docker.sock)" -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:$PWD" -w "$PWD" woodpeckerci/woodpecker-cli:v3.20.1 exec --repo-trusted-volumes --metadata-file meta-cron.json .woodpecker/scan-backend.yaml`
+  cron 名稱或分支不符、或事件為 `pull_request` 時，exec 會回報 `no workflows to execute (all filtered out)`。
 - CD workflow 需要 secret 與主機，不能在本機 exec。
 
 ## CD：後端
