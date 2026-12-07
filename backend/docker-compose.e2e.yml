@@ -6,7 +6,6 @@
 
 x-api: &api
   build: .
-  image: ld-e2e-api
   environment: &api-env
     PORT: "8080"
     GIN_MODE: release
@@ -39,7 +38,7 @@ x-api: &api
 
 services:
   db:
-    image: postgres:16
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     environment:
       POSTGRES_USER: littleduck
       POSTGRES_PASSWORD: littleduck
