@@ -13,11 +13,11 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：awaiting-approval <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 中檢查
-- **下一步**：風險審批
-- **暫停原因**：高風險，等待 user 回覆合併
-- **更新**：主對話 — 2026-12-08 00:36
+- **階段**：archived <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：歸檔（修正後重走流程，歸檔已於 c412e43 完成；user 已回覆合併）
+- **下一步**：合併
+- **暫停原因**：無
+- **更新**：integrator（Teshima）— 2026-12-08
 
 ## 維運紀錄
 
@@ -147,3 +147,13 @@
 - 附進 PR 的 review.md 備註：2 條（沿用上次，皆 FE，comments.spec.mjs）；第 2 輪審查無新發現。
 - 風險：compose 檔命中高風險樣式，整個變更為高風險（需 user 回覆「合併」）。
 - **收尾 HEAD**：`bade1b8ece867a52a2a3fcfd2fdc1fb2d2c72653`
+
+---
+
+## integrator（Teshima）— 合併前檢查
+
+- 修正後重走流程，歸檔已於 c412e43 完成；狀態由 awaiting-approval 改為 archived（下一步「合併」），與 `.linear.md` 的 `stage: archived` 一致。
+- 主幹 `origin/main`（a9d6dcc）未前進，無需 rebase。
+- 重跑結果：後端 gofmt 無輸出、go vet、go test -count=1 全過；`sh deploy/ci/check-image-digests.sh` OK（62 個映像皆已釘選 digest）；前端 test:design、lint、typecheck、build、npm audit 全過。
+- 執行驗證：通用三點（health、articles 200、blog/a1 200）通過；本次專屬：e2e 環境兩個後端 health 皆 ok，e2e 兩輪各 28 passed、exit=0、無 flaky，features 已還原，拆除後殘留容器 0。
+- 完整輸出：/tmp/ld-merge-pZzY/
