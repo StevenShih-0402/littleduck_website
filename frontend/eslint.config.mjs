@@ -8,7 +8,7 @@ import nextVitals from 'eslint-config-next/core-web-vitals';
 const eslintConfig = defineConfig([
   ...nextVitals,
   // 覆寫 eslint-config-next 的預設忽略清單（內容與預設相同，只排除建置產物）
-  globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts']),
+  globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'playwright-report/**', 'test-results/**']),
 ]);
 
 export default eslintConfig;

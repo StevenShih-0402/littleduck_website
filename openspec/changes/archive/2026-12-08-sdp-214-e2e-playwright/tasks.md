@@ -1,0 +1,24 @@
+# Tasks：sdp-214-e2e-playwright
+
+後端先做完（第 1 章），前端才開工（第 2、3 章）。做法見 design.md 的 D1～D8。
+
+## 1. 後端：e2e 執行環境
+
+- [x] 1.1 [BE] 新增 `backend/docker-compose.e2e.yml`（design.md D1）：`db`（postgres:16、tmpfs、healthcheck）、`api`（主機埠 18090、Turnstile 固定通過 secret `1x0000000000000000000000000000000AA`）、`api-ts-fail`（主機埠 18091、固定失敗 secret `2x0000000000000000000000000000000AA`、`depends_on: api` healthy）；兩個 api 都有 `wget /health` healthcheck、`GIN_MODE=release`、`CORS_ALLOWED_ORIGINS=http://localhost:3200`、綠界 stage 測試特店與 `ECPAY_CLIENT_BACK_URL=http://localhost:3200/sponsor/result`、管理員 `admin`／`admin1234`、e2e 專用 `JWT_SECRET`、`JWT_TTL=1h`；不設 `TRUSTED_PROXIES`。檔頭註解寫明只供 e2e、值皆為官方公開測試值。驗證（worktree 根目錄）：`docker compose -f backend/docker-compose.e2e.yml -p ld-e2e up -d --build --wait` 成功；`curl -s localhost:18090/health` 與 `curl -s localhost:18091/health` 都回 `{"status":"ok","database":"up"}`；以 API 登入取得 JWT、`PUT /api/v1/features/turnstile {"enabled":true}` 後，分別對兩埠 `POST /api/v1/comments`（帶 `X-Turnstile-Token: XXXX.DUMMY.TOKEN.XXXX`）→ 18090 回 2xx、18091 回 403 `TURNSTILE_FAILED`；最後 `down -v`。在 `backend/` 跑 `gofmt -l .`、`go vet ./...`、`go test ./...` 維持通過（本項不改 Go 程式碼）。— 已完成：compose 起得來、18090 留言 201、18091 回 403 TURNSTILE_FAILED，Go 檢查全過
+- [x] 1.2 [BE] `backend/README.md` 新增「e2e 測試環境」一節：服務與埠、兩個 secret 的用途、啟動／拆除指令、與執行驗證環境（18080）可並存、模擬 IP 依賴預設 `TRUSTED_PROXIES`、此檔不被 CD 引用。驗證：照 README 的指令能完成 1.1 的啟動與拆除。— 已完成：照 README 指令啟動、兩埠 health 正常、拆除乾淨
+
+## 2. 前端：Playwright 基礎設施
+
+- [x] 2.1 [FE] 加入 `@playwright/test`（devDependency，`npm install -D` 更新 lock 檔）與 scripts `e2e:env:up`、`e2e:env:down`、`e2e`（design.md D8）；`.gitignore` 與 `eslint.config.mjs` 的 `globalIgnores` 加 `playwright-report/**`、`test-results/**`（只加忽略產物，不動規則）；`.dockerignore` 加 `e2e`、`playwright.config.mjs`、`playwright-report`、`test-results`；`jsconfig.json` 的 `include` 加 `e2e`。驗證（`frontend/`）：`npm ci`、`npm run lint`、`npm run typecheck`、`npm run test:design`、`npm run build`、`npm audit --audit-level=high` 全部通過。 — 已完成：lint、typecheck、test:design（49 pass）、build、audit 皆通過
+- [x] 2.2 [FE] 新增 `playwright.config.mjs`（baseURL `http://localhost:3200`、只用 chromium、`workers: 1`、`fullyParallel: false`、`retries: 0`、失敗時保留 trace 與截圖、`webServer` 以 `node_modules/.bin/next start -p 3200` 啟動並帶 `API_BASE_URL=http://localhost:18090`、`TURNSTILE_SITE_KEY=1x00000000000000000000AA`）與 `e2e/fixtures.mjs`：每個測試一個 TEST-NET 模擬 IP 並以 `X-Forwarded-For` 帶到後端（D4）、管理員 API 登入與切換開關、`afterEach` 把全部開關還原為登記表預設值（D5）、改寫 `/runtime-config.js` 的 site key 為 `2x00000000000000000000AB`、把指定寫入請求轉給 18091（D3）、攔截綠界 stage 並收集表單欄位（D6）。另新增 `e2e/README.md`（前置：`npx playwright install chromium`、`npm run build`；指令順序；離線時的失敗樣態）。驗證：先 `npm run e2e:env:up`，新增一個暫時的冒煙測試（開首頁、確認開關還原與模擬 IP 生效：同一 IP 第 11 次登入回 429、換 IP 後回 401）並通過，任務完成前把冒煙測試併入 3.1 或刪除；`npm run lint`、`npm run typecheck` 通過。 — 已完成：冒煙測試通過後刪除（11 次登入 429、換 IP 401、開關還原皆驗證，3.1 會再涵蓋）；模擬 IP 改用 IPv6 2001:db8::/32 隨機位址（IPv4 TEST-NET 太小，重跑會撞到被封鎖的 IP）；lint、typecheck 通過
+
+## 3. 前端：三條 e2e 路徑
+
+- [x] 3.1 [FE] `e2e/admin-login.spec.mjs`：涵蓋規格「管理員登入 e2e」全部情境——登入成功、密碼錯誤、5 次 401 後 429（含正確帳密也被擋）、每分鐘第 11 次請求 429 帶 `Retry-After`、`turnstile` 啟用時元件取得 token 前登入鈕停用／取得後登入成功、不帶 token 的 API 回 403 `TURNSTILE_FAILED`、對 18091 帶 dummy token 回 403 `TURNSTILE_FAILED`。驗證：`npm run e2e -- e2e/admin-login.spec.mjs` 全部通過。 — 已完成：7 個測試通過（含封鎖不外溢）
+- [x] 3.2 [FE] `e2e/comments.spec.mjs`：留言板 `/guest` 與文章 `/blog/a1` 各自涵蓋規格「留言 e2e」——開關啟用可送出並看到成功回饋、開關停用時訪客看不到表單、輸入框名稱 20 字與內容 300 字上限、API 送 21 字名稱與 301 字內容回 400、`turnstile` 啟用時送出鈕在 token 前停用／取得後送出成功、固定失敗 site key 時送出鈕維持停用、不帶 token 的 API 回 403、轉給 18091 時畫面顯示機器人驗證未通過的錯誤；另含規格「管理員預覽不因缺 token 停用送出」的留言情境（`turnstile` 停用、管理員於 `/admin` 登入後到 `/guest`、固定失敗 site key、元件區塊標示「停用中・預覽」、送出鈕可按且送出成功）。定位器無法穩定選取時才在元件補 `aria-label`（D7）。驗證：`npm run e2e -- e2e/comments.spec.mjs` 全部通過；若改到元件，`npm run lint`、`npm run typecheck`、`npm run test:design` 通過。 — 已完成：15 個測試通過；未改任何元件（定位器皆用角色、placeholder、文字）
+- [x] 3.3 [FE] `e2e/sponsor.spec.mjs`：涵蓋規格「贊助付款 e2e」——兩開關啟用時選檔位與自訂金額各送出一次，攔截到對 `payment-stage.ecpay.com.tw` 的 POST，`MerchantID=3002607`、`TotalAmount` 等於金額、帶 `CheckMacValue`，以 `MerchantTradeNo` 查付款狀態為 `pending`；`sponsor_payment` 停用時訪客看不到贊助浮動按鈕；自訂金額 5 顯示範圍錯誤且未對綠界送出；`turnstile` 啟用時送出鈕在 token 前停用、取得後導向成功；另含管理員預覽的贊助情境（`turnstile` 與 `sponsor_payment` 停用、管理員登入後開贊助視窗、固定失敗 site key、標示「停用中・預覽」、送出鈕可按並導向綠界）。驗證：`npm run e2e -- e2e/sponsor.spec.mjs` 全部通過。 — 已完成：6 個測試通過
+- [x] 3.4 [FE] 整體穩定性：環境不拆、連續執行 `npm run e2e` 兩次都全部通過；再 `npm run e2e:env:down && npm run e2e:env:up` 後跑一次也全部通過；最後確認 `curl -s localhost:18090/api/v1/features` 的開關為登記表預設值，並 `npm run e2e:env:down`。在 handoff.md 記下三次的通過數與總耗時。驗證：`npm run lint`、`npm run typecheck`、`npm run test:design`、`npm run build`、`npm audit --audit-level=high` 全部通過。 — 已完成：三次皆 28 passed（144s、132s、126s），開關已還原，環境已拆；lint、typecheck、test:design、build、audit 通過
+
+## 4. 維運
+
+本次不需要維運任務：e2e 只在本機執行，用到的 Turnstile 測試金鑰與綠界測試特店都是官方公開值，不需要新增任何 CI secret、變數、主機 `.env` 或部署。
