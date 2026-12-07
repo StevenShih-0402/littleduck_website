@@ -13,11 +13,11 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：archived <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：integrator 歸檔
-- **下一步**：合併
+- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：PR 前審查
+- **下一步**：Teshima 收尾
 - **暫停原因**：無
-- **更新**：主對話 — 2026-12-08 00:04
+- **更新**：主對話 — 2026-12-08 00:23
 
 ## 維運紀錄
 
@@ -105,3 +105,31 @@
 - 附進 PR 的 review.md 備註：2 條（皆 FE，comments.spec.mjs）
 - 風險：compose 檔命中高風險樣式，整個變更為高風險（需 user 回覆「合併」）。
 - **收尾 HEAD**：`d538c2b930ef36f1b6652ae7bfd5c3f71f0ce6ac`
+
+---
+
+## 退回（合併隊列 CI）— 2026-12-08
+
+- **來源**：合併隊列 CI `ci/woodpecker/pr/ci-backend` 的 image-digests 檢查失敗（`backend/docker-compose.e2e.yml:9` ld-e2e-api、`:42` postgres:16 未釘選 digest），user 指示修正。後端退回第 1 次。
+
+## backend（Yasumi）— 2026-12-08
+
+- **做了什麼**：只改 `backend/docker-compose.e2e.yml`：db 映像改為 `postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a`（同 backend/docker-compose.yml）；移除 `image: ld-e2e-api`，api 與 api-ts-fail 透過共用錨點各自 `build: .`（第二次建置走快取）。
+- **引用檢查**：backend/README.md、frontend/e2e/README.md、frontend/package.json 皆無 `ld-e2e-api` 引用，前端無需更動。
+- **驗證**：`sh deploy/ci/check-image-digests.sh` exit 0（62 個皆釘選）；e2e compose up --build --wait 成功，18090、18091 `/health` 皆 ok，down -v 後無殘留容器；`gofmt -l .` 無輸出、`go vet ./...`、`go test ./...` 全通過。
+- **openapi.yaml／schema**：無變動。
+
+---
+
+## integrator（Teshima）— 檢查通過（後端退回第 1 次修正後重驗）
+
+- **後端**（`backend/`）：`gofmt -l .` 無輸出；`go vet ./...` 通過；`go test ./...` 全部 ok。`govulncheck` 只報標準庫弱點（本機 go1.26.0 較舊，未動 Go 程式碼，以 CI 為準）。
+- **前端**（`frontend/`）：`npm ci`；`npm run lint` 0 error（9 個既有 warning）；`npm run typecheck` 通過；`npm run test:design` 49 pass、0 fail；`npm run build` 成功；`npm audit --audit-level=high` exit 0。
+- **映像 digest**：`sh deploy/ci/check-image-digests.sh` exit 0（62 個皆已釘選）。
+- **規格**：`openspec validate --specs` 32 passed、0 failed（change 已歸檔，無 active change 可 --strict）。
+- **變異測試**：不適用（design.md 目標為「無」）。migration：無 schema 變更，不適用。
+- **執行驗證（專案通用）**：18080 `/health` 為 `{"status":"ok","database":"up"}`；`/api/v1/articles` 200；3100 `/blog/a1` 200；已停止並 `down -v`。
+- **執行驗證（本次專屬）**：1) e2e 環境起來，18090、18091 `/health` 皆 ok；2) `npm run e2e -- --reporter=line` exit=0、28 passed（admin-login 7、comments 15、sponsor 6）；3) 不拆環境再跑 exit=0、28 passed；4) `/api/v1/features` 為 turnstile、sponsor_payment=false，sponsor、guestbook、article_comments=true；5) 拆除後 `ld-e2e` 容器 0。無截圖觀察點。完整輸出：`/tmp/claude-1000/s/766481034346/scratchpad/e2e-run1.log`、`e2e-run2.log`。
+- **風險**：compose 檔命中高風險樣式（整個變更為高風險）；e2e 需外網與 chromium。
+- **規格免同步聲明**：無（無 `openspec/spec-sync.yaml`）。
+- **退回**：無（本次為合併隊列 CI 觸發的後端退回第 1 次，已修正）。
