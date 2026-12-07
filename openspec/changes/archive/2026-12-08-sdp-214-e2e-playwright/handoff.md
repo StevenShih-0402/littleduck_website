@@ -13,11 +13,11 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 前審查
-- **下一步**：Teshima 收尾
+- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 收尾（開 PR）
+- **下一步**：PR 中檢查
 - **暫停原因**：無
-- **更新**：主對話 — 2026-12-08 00:23
+- **更新**：Teshima — 2026-12-08
 
 ## 維運紀錄
 
@@ -133,3 +133,17 @@
 - **風險**：compose 檔命中高風險樣式（整個變更為高風險）；e2e 需外網與 chromium。
 - **規格免同步聲明**：無（無 `openspec/spec-sync.yaml`）。
 - **退回**：無（本次為合併隊列 CI 觸發的後端退回第 1 次，已修正）。
+
+---
+
+## integrator（Teshima）— 收尾（第 2 次，合併隊列 rebase 與 CI 修正後）
+
+- 重切前 SHA `OLD`：`d4ef89367365c97dd7862b50748b9b6936bd5417`；重切起點 `FROM`：`c412e43`（rebase 後的歸檔 commit；上次收尾 HEAD `d538c2b` 已不是祖先，其 rebase 後對應為 `269868f`，其後的 commit 已在遠端，SHA 保持不變）
+- 重切後 commit：
+  - `b92d8d3` fix(api): e2e compose 映像釘選 digest（SDP-214）
+  - `bade1b8` docs(openspec): 記錄 SDP-214 檢查與 PR 前審查第 2 輪結果
+- tree 比對：`git diff OLD HEAD` 為空。已 `--force-with-lease=improvement/SDP-214-e2e-playwright:d4ef893` 推送。
+- PR：https://github.com/StevenShih-0402/littleduck_website/pull/35
+- 附進 PR 的 review.md 備註：2 條（沿用上次，皆 FE，comments.spec.mjs）；第 2 輪審查無新發現。
+- 風險：compose 檔命中高風險樣式，整個變更為高風險（需 user 回覆「合併」）。
+- **收尾 HEAD**：`bade1b8ece867a52a2a3fcfd2fdc1fb2d2c72653`
