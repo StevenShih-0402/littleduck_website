@@ -57,7 +57,8 @@ backend/
 | `ADMIN_USERNAME` | ✅ | — | 後台單一管理員帳號 |
 | `ADMIN_PASSWORD` | ✅ | — | 後台單一管理員密碼 |
 | `JWT_SECRET` | ✅ | — | JWT HS256 簽章秘鑰 |
-| `JWT_TTL` | ✅ | — | JWT 有效期（Go duration 如 `24h`，或純數字＝秒） |
+| `JWT_TTL` | ✅ | — | JWT 有效期（Go duration 如 `2h`，或純數字＝秒）；建議 `2h`，release 模式超過 `12h` 時啟動會寫一筆 `jwt_ttl` 警告 |
+| `SWAGGER_ENABLED` | — | release 為 `false`、其餘為 `true` | 是否掛載 `/swagger/*any`；只接受 `true` / `false`，其他值啟動失敗。Production 不要設 `true` |
 | `ECPAY_MERCHANT_ID` | — | — | 綠界商店代號；設定不完整時建立付款回 503 `PAYMENT_UNAVAILABLE`（服務照常啟動） |
 | `ECPAY_HASH_KEY` | — | — | 綠界 HashKey；同上 |
 | `ECPAY_HASH_IV` | — | — | 綠界 HashIV；同上 |
@@ -115,13 +116,15 @@ go run ./cmd/server          # 或 make run
 ### Docker Compose（api + PostgreSQL 16）
 
 ```bash
-docker compose up --build
+# 管理員密碼沒有預設值：先在 backend/.env 或環境變數提供 ADMIN_PASSWORD，否則 compose 直接失敗
+ADMIN_PASSWORD=<密碼> docker compose up --build
+# 要看 Swagger UI 時另加 SWAGGER_ENABLED=true（compose 為 release 模式，預設不掛載）
 ```
 
 啟動後：
 
 - 健康檢查：<http://localhost:8080/health>（含 DB ping 狀態）
-- Swagger UI：<http://localhost:8080/swagger/index.html>
+- Swagger UI：<http://localhost:8080/swagger/index.html>（需 `SWAGGER_ENABLED=true`，未設定時回 404）
 - 範例端點：`GET /api/v1/articles`
 
 ## e2e 測試環境
@@ -193,7 +196,7 @@ make swag                    # 等同 swag init -g cmd/server/main.go -o docs
 | PUT | `/api/v1/features/:key` | 🔒 | 切換功能開關，body `{"enabled": boolean}`（未知 key 404、缺欄位 400） |
 | GET | `/api/v1/stats` | 🔒 | 最近 30 天每日 views／visitors |
 | GET | `/api/v1/donations` | 🔒 | 贊助紀錄清單（唯讀） |
-| GET | `/swagger/*any` | 公開 | Swagger UI |
+| GET | `/swagger/*any` | 公開 | Swagger UI（依 `SWAGGER_ENABLED`，未掛載時 404） |
 
 ### 功能開關
 

@@ -16,6 +16,8 @@ import (
 type ServerConfig struct {
 	Port    string // PORT，預設 8080
 	GinMode string // GIN_MODE：debug / release / test，預設 debug
+
+	SwaggerEnabled bool // SWAGGER_ENABLED：true / false；未設定時 release 為 false，其餘為 true
 }
 
 // DBConfig PostgreSQL 連線組態
@@ -114,11 +116,18 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
+	ginMode := getEnv("GIN_MODE", "debug")
+	swaggerEnabled, err := parseSwaggerEnabled(os.Getenv("SWAGGER_ENABLED"), ginMode)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Config{
 		Security: security,
 		Server: ServerConfig{
-			Port:    getEnv("PORT", "8080"),
-			GinMode: getEnv("GIN_MODE", "debug"),
+			Port:           getEnv("PORT", "8080"),
+			GinMode:        ginMode,
+			SwaggerEnabled: swaggerEnabled,
 		},
 		DB: DBConfig{
 			Host:     os.Getenv("DB_HOST"),
@@ -228,6 +237,20 @@ func parseJWTTTL(raw string) (time.Duration, error) {
 		return 0, fmt.Errorf("JWT_TTL 必須為正值，得到 %q", raw)
 	}
 	return d, nil
+}
+
+// parseSwaggerEnabled 解析 SWAGGER_ENABLED：空值時 release 模式為 false、其他模式為 true；
+// 只接受 "true" 與 "false"，其他值回傳錯誤以達成啟動 fail-fast。
+func parseSwaggerEnabled(raw, ginMode string) (bool, error) {
+	switch raw {
+	case "":
+		return ginMode != "release", nil
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	}
+	return false, fmt.Errorf("SWAGGER_ENABLED 只接受 true 或 false，得到 %q", raw)
 }
 
 // getEnv 讀取環境變數，空值時回傳預設值

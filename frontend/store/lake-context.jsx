@@ -25,6 +25,7 @@ export function LakeProvider({ children }) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState(null);
   const [authed, setAuthed] = React.useState(false);
+  const [sessionExpired, setSessionExpired] = React.useState(false);
   const [theme, setThemeState] = React.useState("day");
   // 功能開關：features 為 { key: boolean }，載入失敗為 {}（fail-closed）；featureList 為後台清單，未驗證前為 null
   const [features, setFeatures] = React.useState({});
@@ -103,13 +104,15 @@ export function LakeProvider({ children }) {
   const logout = React.useCallback(() => {
     clearToken();
     setAuthed(false);
+    setSessionExpired(false);
     setFeatureList(null);
     // 登出後退回只含公開資料（清掉草稿/全部留言/贊助/統計）
     loadPublic();
   }, [loadPublic]);
 
   React.useEffect(() => {
-    setUnauthorizedHandler(() => {
+    setUnauthorizedHandler((/** @type {{ expired?: boolean }} */ { expired } = {}) => {
+      if (expired) setSessionExpired(true);
       setAuthed(false);
       setFeatureList(null);
     });
@@ -134,6 +137,7 @@ export function LakeProvider({ children }) {
     const data = await apiPost("/auth/login", { username, password }, turnstileHeaders(turnstileToken));
     if (!data || !data.token) throw new Error("登入回應無效");
     setToken(data.token);
+    setSessionExpired(false);
     setAuthed(true);
     await reloadAdmin();
     return data;
@@ -218,7 +222,7 @@ export function LakeProvider({ children }) {
   }, []);
 
   const value = {
-    db, loading, error, authed, theme, setTheme,
+    db, loading, error, authed, sessionExpired, theme, setTheme,
     login, logout, reloadAdmin,
     createArticle, updateArticle, deleteArticle,
     postComment, setCommentStatus, replyComment,

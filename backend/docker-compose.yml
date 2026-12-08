@@ -40,11 +40,14 @@ services:
       ECPAY_ENV: "${ECPAY_ENV:-stage}"
       ECPAY_RETURN_URL: "${ECPAY_RETURN_URL:-http://localhost:8080/api/v1/payments/ecpay/callback}"
       ECPAY_CLIENT_BACK_URL: "${ECPAY_CLIENT_BACK_URL:-http://localhost:3000/sponsor/result}"
-      # 後台登入（單一管理員 + JWT）— 本機開發預設值，正式部署請以 deploy 的 .env 覆寫
+      # 後台登入（單一管理員 + JWT）— 管理員密碼沒有預設值，未設定時 compose 直接失敗
+      # （在 backend/.env 或環境變數提供）；JWT_SECRET 的預設值只供本機，正式部署以 deploy 的 .env 覆寫
       ADMIN_USERNAME: "${ADMIN_USERNAME:-admin}"
-      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-admin1234}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?ADMIN_PASSWORD 未設定：請在 backend/.env 或環境變數提供管理員密碼（見 backend/.env.example）}"
       JWT_SECRET: "${JWT_SECRET:-dev-secret-change-me}"
-      JWT_TTL: "${JWT_TTL:-24h}"
+      JWT_TTL: "${JWT_TTL:-2h}"
+      # Swagger UI：未設定時 release 模式不掛載；本機要看文件時以 SWAGGER_ENABLED=true 啟動
+      SWAGGER_ENABLED: "${SWAGGER_ENABLED:-}"
     depends_on:
       db:
         condition: service_healthy

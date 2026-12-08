@@ -29,13 +29,15 @@ npm run dev          # http://localhost:3000
 
 ### 後端
 
+啟動前要先提供 `ADMIN_PASSWORD`（寫進 `backend/.env` 或以環境變數帶入），沒有密碼 compose 會啟動失敗。
+
 ```bash
 cd backend
-docker compose up --build    # api + PostgreSQL 16
+ADMIN_PASSWORD='<自訂密碼>' docker compose up --build    # api + PostgreSQL 16
 ```
 
 - 健康檢查：<http://localhost:8080/health>
-- Swagger UI：<http://localhost:8080/swagger/index.html>
+- Swagger UI：<http://localhost:8080/swagger/index.html>（需設 `SWAGGER_ENABLED=true`，否則回 404）
 
 詳細架構與環境變數見 [backend/README.md](backend/README.md)。
 

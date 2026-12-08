@@ -60,6 +60,9 @@ type deps struct {
 	audit    service.AuditRecorder
 }
 
+// maxRecommendedJWTTTL release 模式建議的 JWT 效期上限，超過時啟動寫 warn
+const maxRecommendedJWTTTL = 12 * time.Hour
+
 // New 建立掛好 middleware 與路由的 Gin engine
 func New(cfg *config.Config, log *zap.Logger, db *gorm.DB) *gin.Engine {
 	return newEngine(cfg, log, db, deps{})
@@ -77,6 +80,12 @@ func newEngine(cfg *config.Config, log *zap.Logger, db *gorm.DB, d deps) *gin.En
 	}
 	if cfg.Server.GinMode == gin.ReleaseMode && cfg.Security.CORSIsDefault {
 		log.Warn("CORS_ALLOWED_ORIGINS 未設定，release 模式仍使用預設的 localhost 來源；前台跨網域 API 呼叫會被瀏覽器擋下")
+	}
+
+	if cfg.Server.GinMode == gin.ReleaseMode && cfg.Auth.JWTTTL > maxRecommendedJWTTTL {
+		log.Warn("JWT_TTL 超過建議上限，release 模式建議縮短權杖有效期",
+			zap.Duration("jwt_ttl", cfg.Auth.JWTTTL),
+			zap.Duration("recommended_max", maxRecommendedJWTTTL))
 	}
 
 	r.Use(
@@ -182,7 +191,10 @@ func newEngine(cfg *config.Config, log *zap.Logger, db *gorm.DB, d deps) *gin.En
 		admin.GET("/donations", donationCtrl.List)
 	}
 
-	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	// Swagger UI 依 SWAGGER_ENABLED 掛載；未掛載時 /swagger/* 落到預設 404
+	if cfg.Server.SwaggerEnabled {
+		r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	}
 
 	return r
 }

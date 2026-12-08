@@ -135,3 +135,17 @@ func assertUnauthorized(t *testing.T, err error) {
 		t.Errorf("Status = %d, want 401", appErr.Status)
 	}
 }
+
+func TestParse_TokenSignedWithOldSecretReturns401(t *testing.T) {
+	// Arrange：秘鑰輪替——以舊秘鑰簽發的權杖交給新秘鑰的 service 驗證
+	oldSvc := newTestService(time.Hour)
+	tok, _ := oldSvc.Login("admin", "s3cret")
+	newSvc := newTestService(time.Hour)
+	newSvc.secret = []byte("rotated-secret")
+
+	// Act
+	_, err := newSvc.Parse(tok.Token)
+
+	// Assert
+	assertUnauthorized(t, err)
+}

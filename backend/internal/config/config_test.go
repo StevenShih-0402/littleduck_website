@@ -305,3 +305,44 @@ func TestLoad_InvalidTrustedProxiesFailsFast(t *testing.T) {
 		t.Errorf("錯誤應指出無效項目: %v", err)
 	}
 }
+
+func TestLoad_SwaggerEnabled(t *testing.T) {
+	cases := []struct {
+		name string
+		mode string
+		raw  string
+		want bool
+	}{
+		{"debug 未設定", "debug", "", true},
+		{"release 未設定", "release", "", false},
+		{"release 設 true", "release", "true", true},
+		{"debug 設 false", "debug", "false", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setRequiredEnv(t)
+			t.Setenv("GIN_MODE", tc.mode)
+			t.Setenv("SWAGGER_ENABLED", tc.raw)
+
+			cfg, err := Load()
+
+			if err != nil {
+				t.Fatalf("Load 不應失敗：%v", err)
+			}
+			if cfg.Server.SwaggerEnabled != tc.want {
+				t.Errorf("SwaggerEnabled = %v, want %v", cfg.Server.SwaggerEnabled, tc.want)
+			}
+		})
+	}
+}
+
+func TestLoad_SwaggerEnabledInvalidValueFails(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("SWAGGER_ENABLED", "yes")
+
+	_, err := Load()
+
+	if err == nil || !strings.Contains(err.Error(), "SWAGGER_ENABLED") || !strings.Contains(err.Error(), "true") {
+		t.Fatalf("應回含 SWAGGER_ENABLED 與允許值的錯誤，得到 %v", err)
+	}
+}
