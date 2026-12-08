@@ -8,7 +8,7 @@
 - 第 7a 節：JWT 秘鑰輪替。
 - 第 8–9 節：從 Drone 切換到 Woodpecker 的歷史紀錄與待辦清理、GitHub branch protection。
 
-流水線的階段與門檻見 [cicd.md](cicd.md)。資料庫的備份、還原與還原演練見 [db-backup-runbook.md](db-backup-runbook.md)。
+流水線的階段與門檻見 [cicd.md](cicd.md)。資料庫的備份、還原與還原演練見 [db-backup-runbook.md](db-backup-runbook.md)。主機磁碟的定期清理與磁碟滿時的處理見 [disk-maintenance-runbook.md](disk-maintenance-runbook.md)。
 
 下文直接寫實際主機名，對照如下。`api-staging`、`web-staging` 是環境名稱（目錄、容器、樣板檔名），不是主機名。
 
@@ -184,7 +184,7 @@ api、db 的 log 使用 `json-file`，`max-size: 10m`、`max-file: 3`（每個�
    - 量測時 Staging（api、db、web）已在執行，Production 尚未部署，所以數字已包含 `littleduck-web-staging`，結果偏保守。
    - Production 三個容器的上限合計 1024M（api 256M、db 512M、web 256M）。全部用到上限時，`available` 約剩 1067M，剛好高於 1024M，餘裕不多。量測時 swap 已用 243M。
    - SDP-211 加上的 tmpfs（api 16M、web 48M）用量計入各容器的記憶體上限，不改變上限合計。
-   - 磁碟：`/` 共 38G，已用 21G（57%），剩 16G。每次部署都會留下舊映像，要定期 `docker image prune`。
+   - 磁碟：`/` 共 38G，已用 21G（57%），剩 16G。build cache 由每週排程清理，見 [disk-maintenance-runbook.md](disk-maintenance-runbook.md)；不要 `docker image prune -a`（會刪掉回滾用的舊映像）。
 
 2. **DNS**：`stevenshih-littleduck.com`（apex）與 `staging.stevenshih-littleduck.com` 都改成 **A 記錄**指向主機 IP；原本指向舊託管服務（切換前前端所在的平台）的記錄與轉址規則一併移除。Cloudflare 的代理狀態設為 **DNS only**（灰雲），否則 HTTP-01 驗證與後續憑證續約會失敗。
 3. **清理 mygo 舊的 `staging.` 記錄**：`staging.stevenshih-littleduck.com` 是 mygo 舊 Staging 的主機名。先確認 mygo 已不使用，再移除舊的 A 記錄與 certbot 續約設定：
