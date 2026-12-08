@@ -14,10 +14,10 @@
   合併隊列失敗不改階段，停下交給 user。 -->
 
 - **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：integrator 收尾（開 PR）
-- **下一步**：PR 中檢查
+- **最後完成**：PR 中檢查
+- **下一步**：風險審批
 - **暫停原因**：無
-- **更新**：主對話 — 2026-12-09 00:49
+- **更新**：主對話 — 2026-12-09 01:03
 
 ## 維運紀錄
 
@@ -95,3 +95,7 @@
 - 附進 PR 的 review.md 備註：1 條
 - 風險：高風險（`deploy/**`），合併前需 user 回覆「合併」；腳本測試未接 CI；合併後有 `[OPS:post]` 3.1–3.4。
 - **收尾 HEAD**：`89b3f7cacb0de33ea35c7784967c85b13f9b9419`
+
+## 主對話 — PR 中檢查第 1 輪 — 2026-12-09 01:03
+
+- CI 全綠；/code-review high 8 條、/security-review 無漏洞；Akafuku 評定退回 0、PR 備註 8（皆 BE），詳見 review.md。已留言到 PR #47。風險等級：高（deploy/**）。
