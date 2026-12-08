@@ -13,9 +13,9 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 前審查
-- **下一步**：Teshima 收尾
+- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 收尾（開 PR）
+- **下一步**：PR 中檢查
 - **暫停原因**：無
 - **更新**：主對話 — 2026-12-09 00:49
 
@@ -84,3 +84,14 @@
 ## 主對話 — PR 前審查第 1 輪 — 2026-12-09 00:49
 
 - reviewer 審查模式：退回 0 條、PR 備註 1 條（BE：測試未驗證清理前後用量紀錄），詳見 review.md 第 1 輪。結果：通過。
+
+## integrator（Teshima）— 收尾
+
+- 重切前 SHA（OLD）：`4b9a3e7f1e8999101b5fce32d32906c7eb18b7a9`
+- 重切起點（FROM）：`bc5908cf766ed581fb3098a9a5c6611ae3d87904`（merge-base）
+- 重切後 commit：`b3bab46 feat(deploy): 新增 Docker 定期清理腳本與 journald 上限設定`、`89b3f7c docs: 新增磁碟維護 runbook 並更正部署手冊`
+- tree 比對：`git diff OLD HEAD` 為空
+- PR：https://github.com/StevenShih-0402/littleduck_website/pull/47
+- 附進 PR 的 review.md 備註：1 條
+- 風險：高風險（`deploy/**`），合併前需 user 回覆「合併」；腳本測試未接 CI；合併後有 `[OPS:post]` 3.1–3.4。
+- **收尾 HEAD**：`89b3f7cacb0de33ea35c7784967c85b13f9b9419`
