@@ -7,7 +7,7 @@
 - 第 7 節：Staging 身分驗證。
 - 第 8–9 節：從 Drone 切換到 Woodpecker、GitHub branch protection。
 
-流水線的階段與門檻見 [cicd.md](cicd.md)。
+流水線的階段與門檻見 [cicd.md](cicd.md)。資料庫的備份、還原與還原演練見 [db-backup-runbook.md](db-backup-runbook.md)。
 
 下文直接寫實際主機名，對照如下。`api-staging`、`web-staging` 是環境名稱（目錄、容器、樣板檔名），不是主機名。
 
@@ -298,6 +298,8 @@ curl -fsS https://api.stevenshih-littleduck.com/health
 也可以在 Woodpecker 對前一個良好的 push pipeline 再按一次 Deploy 到 `production`，效果相同，而且會跑冒煙測試。
 
 回滾只重建 api 容器，資料庫容器維持運作，不會被重建。
+
+資料庫資料損毀或需要還原到先前時間點時，見 [db-backup-runbook.md](db-backup-runbook.md)。
 
 **資料庫 migration 不會自動回退。** AutoMigrate 只會新增欄位與資料表，舊版程式通常能在新 schema 上運作。若新版做了不相容的 schema 變更，回滾前要先人工評估。
 
