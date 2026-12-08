@@ -1,0 +1,6 @@
+openapi: 3.0.3
+info:
+  title: littleduck_website API — sdp-246-docker-prune
+  version: 0.0.0
+  description: 本次無 API 變動。SDP-246 只新增主機端的 build cache 清理腳本、journald 設定與 runbook。
+paths: {}
