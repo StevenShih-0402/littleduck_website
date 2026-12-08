@@ -13,10 +13,10 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：awaiting-approval <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 中檢查
-- **下一步**：等待 user 回覆「合併」
-- **暫停原因**：高風險，等待 user 回覆合併
+- **階段**：archived <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 歸檔
+- **下一步**：合併
+- **暫停原因**：無
 - **更新**：主對話 — 2026-12-09 01:03
 
 ## 維運紀錄
@@ -99,3 +99,9 @@
 ## 主對話 — PR 中檢查第 1 輪 — 2026-12-09 01:03
 
 - CI 全綠；/code-review high 8 條、/security-review 無漏洞；Akafuku 評定退回 0、PR 備註 8（皆 BE），詳見 review.md。已留言到 PR #47。風險等級：高（deploy/**）。
+
+## integrator（Teshima）— 歸檔
+
+- PR 中檢查已通過、user 已回覆合併（高風險）。以 `openspec archive --yes` 歸檔並同步主規格（新增 `openspec/specs/host-disk-maintenance/`，5 條 ADDED）。
+- `openspec validate --specs` 通過。
+- 未完成：tasks 3.1–3.4（`[OPS:post]`）保留未勾選，合併後由主對話處理。
