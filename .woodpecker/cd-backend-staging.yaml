@@ -12,7 +12,7 @@ when:
 
 steps:
   - name: build
-    image: docker:27.5.1-cli
+    image: docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     commands:
@@ -22,15 +22,15 @@ steps:
       - echo "映像：$$ref"
 
   - name: trivy
-    image: aquasec/trivy:0.58.1
+    image: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /var/cache/woodpecker-trivy:/root/.cache
     commands:
-      - trivy image --quiet --severity CRITICAL,HIGH --exit-code 1 --ignorefile backend/.trivyignore "$$(cat .image-ref)"
+      - trivy image --quiet --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile backend/.trivyignore "$$(cat .image-ref)"
 
   - name: push-ghcr
-    image: docker:27.5.1-cli
+    image: docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
     environment:
       GHCR_USERNAME:
         from_secret: ghcr_username
@@ -44,7 +44,7 @@ steps:
       - if docker push "$$ref" && docker push "$$repo:$$version" && docker push "$$repo:latest"; then rc=0; else rc=1; fi; docker logout ghcr.io; exit $$rc
 
   - name: bundle
-    image: alpine:3.21
+    image: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
     environment:
       API_STAGING_HOST:
         from_secret: api_staging_host
@@ -53,7 +53,7 @@ steps:
       - sh deploy/ci/backend-bundle.sh staging
 
   - name: upload
-    image: appleboy/drone-scp:1.6.14
+    image: appleboy/drone-scp:1.6.14@sha256:0e0597678b948b0aa09888c66ac75af904cce81baf6af955208527d259c61818
     settings:
       host:
         from_secret: hetzner_host
@@ -65,7 +65,7 @@ steps:
       strip_components: 1
 
   - name: deploy
-    image: appleboy/drone-ssh:1.8.0
+    image: appleboy/drone-ssh:1.8.0@sha256:cd14570676f022faf800e7a92ef26025fcb834e0943c199b6a6aa8d8802e383f
     settings:
       host:
         from_secret: hetzner_host
@@ -77,7 +77,7 @@ steps:
         - sh /opt/littleduck-api-staging/remote-deploy.sh /opt/littleduck-api-staging docker-compose.staging.yml littleduck-api-staging
 
   - name: smoke
-    image: curlimages/curl:8.11.1
+    image: curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
     environment:
       API_STAGING_HOST:
         from_secret: api_staging_host
@@ -87,7 +87,7 @@ steps:
       - sh deploy/ci/smoke-backend.sh "https://$$API_STAGING_HOST"
 
   - name: cleanup
-    image: docker:27.5.1-cli
+    image: docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     commands:

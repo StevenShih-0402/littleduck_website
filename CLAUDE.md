@@ -27,7 +27,7 @@
 | lint | `gofmt -l .`（要沒有輸出）、`go vet ./...` | `npm run lint` |
 | 型別檢查 | 無（`go vet` 與編譯已涵蓋） | `npm run typecheck`（`checkJs`，不轉 TypeScript） |
 | 建置 | — | `npm run build` |
-| 相依套件弱點 | — | `npm audit --audit-level=high` |
+| 相依套件弱點 | `go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...`（本機 Go 工具鏈比 CI 映像舊時會多報標準庫弱點，以 CI 結果為準） | `npm audit --audit-level=high` |
 | migration 正反向 | 無獨立 migration 檔，見下 | — |
 | API schema 產出 | 無 | — |
 

@@ -8,7 +8,7 @@
 - 第 7a 節：JWT 秘鑰輪替。
 - 第 8–9 節：從 Drone 切換到 Woodpecker 的歷史紀錄與待辦清理、GitHub branch protection。
 
-流水線的階段與門檻見 [cicd.md](cicd.md)。
+流水線的階段與門檻見 [cicd.md](cicd.md)。資料庫的備份、還原與還原演練見 [db-backup-runbook.md](db-backup-runbook.md)。
 
 下文直接寫實際主機名，對照如下。`api-staging`、`web-staging` 是環境名稱（目錄、容器、樣板檔名），不是主機名。
 
@@ -147,6 +147,20 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
    ```
 6. **第一次部署**：合併任一 PR 到 `main`，`cd-backend-staging` 會建立 Staging。Production 等第一次 Deploy（第 5 節）。
 
+### 容器加固與 log（SDP-211）
+
+`backend/docker-compose.staging.yml`、`docker-compose.prod.yml` 的 api 容器：
+
+- 映像以非 root（UID/GID 10001）執行。
+- 根檔案系統唯讀（`read_only: true`），唯一可寫的路徑是 `/tmp`，掛 tmpfs（`size=16m,mode=1777`）；服務本身不寫檔。
+- `cap_drop: [ALL]`、`security_opt: [no-new-privileges:true]`。服務監聽 8080，不需要任何 capability。
+- db（官方 `postgres:16`）本次**不加固**：它啟動時需以 root 調整資料目錄權限再降權，貿然加唯讀或 `cap_drop` 會讓資料庫起不來，另開 issue 處理。db 只加 log 設定。
+
+api、db 的 log 使用 `json-file`，`max-size: 10m`、`max-file: 3`（每個容器最多約 30MB）：
+
+- 查看：`docker logs <容器名>`。
+- `docker restart` 後 log 保留；CD 部署會重建容器，重建後舊 log 清空（已知限制，需要保留時另行集中收集）。
+
 ## 3. 前端主機初次建置
 
 前端與後端一樣部署在這台主機，每個環境一個目錄：
@@ -169,6 +183,7 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
 
    - 量測時 Staging（api、db、web）已在執行，Production 尚未部署，所以數字已包含 `littleduck-web-staging`，結果偏保守。
    - Production 三個容器的上限合計 1024M（api 256M、db 512M、web 256M）。全部用到上限時，`available` 約剩 1067M，剛好高於 1024M，餘裕不多。量測時 swap 已用 243M。
+   - SDP-211 加上的 tmpfs（api 16M、web 48M）用量計入各容器的記憶體上限，不改變上限合計。
    - 磁碟：`/` 共 38G，已用 21G（57%），剩 16G。每次部署都會留下舊映像，要定期 `docker image prune`。
 
 2. **DNS**：`stevenshih-littleduck.com`（apex）與 `staging.stevenshih-littleduck.com` 都改成 **A 記錄**指向主機 IP；原本指向舊託管服務（切換前前端所在的平台）的記錄與轉址規則一併移除。Cloudflare 的代理狀態設為 **DNS only**（灰雲），否則 HTTP-01 驗證與後續憑證續約會失敗。
@@ -216,6 +231,16 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
       woodpecker-cli repo secret rm --repository StevenShih-0402/littleduck_website --name <舊 secret 名稱>
       ```
       目前流水線用到的 secret 只有這 10 個，其他的都可以刪：`ghcr_username`、`ghcr_token`、`hetzner_host`、`deploy_ssh_key`、`api_host`、`api_staging_host`、`frontend_host`、`frontend_staging_host`、`staging_basic_auth`、`staging_gate_token`。刪完後執行 `git grep -n from_secret -- .woodpecker/`，確認沒有任何 workflow 引用已刪除的名稱。
+
+### 容器加固與 log（SDP-211）
+
+`deploy/web/docker-compose.staging.yml`、`docker-compose.prod.yml` 的 web 容器：
+
+- 映像以 `USER node`（UID 1000）執行。
+- 根檔案系統唯讀（`read_only: true`），可寫路徑只有兩個 tmpfs：`/tmp`（`size=16m,mode=1777`）與 `/app/.next/cache`（`size=32m,mode=1777`，Next.js 的執行期快取）。
+- `cap_drop: [ALL]`、`security_opt: [no-new-privileges:true]`。
+- tmpfs 的用量計入容器記憶體上限，不改變上方的上限合計；正常運作時幾乎不使用。
+- log 同後端：`json-file`、`max-size: 10m`、`max-file: 3`；`docker logs littleduck-web[-staging]` 查看，`docker restart` 後保留，部署重建容器後清空。
 
 ## 4. 確認 CI 會回報到 PR
 
@@ -274,6 +299,8 @@ curl -fsS https://api.stevenshih-littleduck.com/health
 也可以在 Woodpecker 對前一個良好的 push pipeline 再按一次 Deploy 到 `production`，效果相同，而且會跑冒煙測試。
 
 回滾只重建 api 容器，資料庫容器維持運作，不會被重建。
+
+資料庫資料損毀或需要還原到先前時間點時，見 [db-backup-runbook.md](db-backup-runbook.md)。
 
 **資料庫 migration 不會自動回退。** AutoMigrate 只會新增欄位與資料表，舊版程式通常能在新 schema 上運作。若新版做了不相容的 schema 變更，回滾前要先人工評估。
 

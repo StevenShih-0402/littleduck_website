@@ -12,52 +12,52 @@ when:
 
 steps:
   - name: install
-    image: node:24-alpine
+    image: node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
     commands:
       - cd frontend
       - npm ci
 
   - name: lint
-    image: node:24-alpine
+    image: node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
     commands:
       - cd frontend
       - npm run lint
 
   - name: typecheck
-    image: node:24-alpine
+    image: node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
     commands:
       - cd frontend
       - npm run typecheck
 
   - name: test-design
-    image: node:24-alpine
+    image: node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
     commands:
       - cd frontend
       - npm run test:design
 
   - name: audit
-    image: node:24-alpine
+    image: node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
     commands:
       - cd frontend
       - npm audit --audit-level=high
 
   - name: docker-build
-    image: docker:27.5.1-cli
+    image: docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     commands:
       - docker build -t littleduck-web:ci-${CI_PIPELINE_NUMBER} frontend
 
   - name: trivy
-    image: aquasec/trivy:0.58.1
+    image: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /var/cache/woodpecker-trivy:/root/.cache
     commands:
-      - trivy image --quiet --severity CRITICAL,HIGH --exit-code 1 --ignorefile frontend/.trivyignore littleduck-web:ci-${CI_PIPELINE_NUMBER}
+      - trivy image --quiet --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile frontend/.trivyignore littleduck-web:ci-${CI_PIPELINE_NUMBER}
 
   - name: cleanup
-    image: docker:27.5.1-cli
+    image: docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     commands:

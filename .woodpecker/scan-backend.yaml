@@ -1,0 +1,39 @@
+# .woodpecker/scan-backend.yaml
+# 後端每週映像弱點掃描：只由 Woodpecker 的 cron `weekly-scan` 觸發（分支 main），不在 PR 或 push 執行。
+# 以 main 當下的原始碼建置映像再掃描，結果等同已上線的映像（基底映像由 digest 固定）。
+#
+# GitHub check 名稱：ci/woodpecker/cron/scan-backend（不影響 verify-commit-status.sh 與 branch protection）
+# cron 在 Woodpecker 端建立（repo 設定 → Crons），名稱 weekly-scan、每週一台北 03:00（UTC 週日 19:00）；
+# workflow 檔要先合併到 main 才會被 cron 讀到。細節見 docs/cicd.md「排程弱點掃描」。
+# 不使用任何 secret。本 repo 在 Woodpecker 的 Trusted 只開 volumes（掛主機 docker.sock 與 Trivy 快取）。
+# YAML 內的 shell 變數一律寫成 $$VAR，避免被 Woodpecker 的變數替換吃掉。
+
+when:
+  - event: cron
+    cron: weekly-scan
+    branch: main
+
+steps:
+  - name: build
+    image: docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    commands:
+      - docker build -t littleduck-api:scan-${CI_PIPELINE_NUMBER} backend
+
+  - name: trivy
+    image: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/cache/woodpecker-trivy:/root/.cache
+    commands:
+      - trivy image --quiet --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile backend/.trivyignore littleduck-api:scan-${CI_PIPELINE_NUMBER}
+
+  - name: cleanup
+    image: docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    commands:
+      - docker image rm -f littleduck-api:scan-${CI_PIPELINE_NUMBER} || true
+    when:
+      - status: [success, failure]

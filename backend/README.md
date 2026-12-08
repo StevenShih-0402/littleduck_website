@@ -127,6 +127,26 @@ ADMIN_PASSWORD=<密碼> docker compose up --build
 - Swagger UI：<http://localhost:8080/swagger/index.html>（需 `SWAGGER_ENABLED=true`，未設定時回 404）
 - 範例端點：`GET /api/v1/articles`
 
+## e2e 測試環境
+
+`docker-compose.e2e.yml` 是給前端 Playwright e2e 用的後端環境，只供本機使用，**不被 CD 引用**，也不可用於 Staging／Production。檔內金鑰皆為 Cloudflare Turnstile 與綠界官方公開的測試值。
+
+| 服務 | 主機埠 | 說明 |
+|------|--------|------|
+| `api` | 18090 | `TURNSTILE_SECRET_KEY` 為固定通過的測試 secret（`1x0000000000000000000000000000000AA`），管理員 `admin`／`admin1234` |
+| `api-ts-fail` | 18091 | 與 `api` 相同，但 secret 為固定失敗的測試 secret（`2x0000000000000000000000000000000AA`），用來驗證「機器人驗證未通過」；等 `api` healthy 後才啟動 |
+| `db` | 不對外 | PostgreSQL 16，資料放 tmpfs，拆除後全清；兩個 api 共用，所以功能開關狀態一致 |
+
+```bash
+# 在 repo（或 worktree）根目錄
+docker compose -f backend/docker-compose.e2e.yml -p ld-e2e up -d --build --wait   # 啟動
+docker compose -f backend/docker-compose.e2e.yml -p ld-e2e down -v                # 拆除
+```
+
+- 埠（18090／18091）與專案名稱（`ld-e2e`）都不同於執行驗證環境（18080、`ld-check-*`），兩者可同時存在。
+- 不設 `TRUSTED_PROXIES`，沿用預設私有網段；Docker 閘道屬信任範圍，e2e 才能以 `X-Forwarded-For` 為每個測試模擬獨立的用戶端 IP，不必放寬限流。
+- 測試 secret 只接受 dummy token（`XXXX.DUMMY.TOKEN.XXXX`）；Turnstile 驗證會連外到 Cloudflare，需要網路。
+
 ## 測試
 
 ```bash

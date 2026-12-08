@@ -15,3 +15,7 @@
 # env files
 .env*
 !.env.example
+
+# playwright
+/playwright-report/
+/test-results/

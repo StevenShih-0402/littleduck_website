@@ -5,3 +5,7 @@ node_modules
 *.log
 Dockerfile
 .dockerignore
+e2e
+playwright.config.mjs
+playwright-report
+test-results

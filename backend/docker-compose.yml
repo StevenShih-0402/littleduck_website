@@ -1,9 +1,24 @@
 # backend/docker-compose.yml
 # 本機開發環境：api + PostgreSQL 16，資料以 named volume 持久化
+# 加固設定與 prod／staging 相同（SDP-211），讓本機執行驗證跑的就是部署用的設定
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   api:
     build: .
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
     ports:
       # 主機埠可用 API_PORT 覆寫（預設 8080），本機 8080 被佔用或要並行檢查時使用
       - "${API_PORT:-8080}:8080"
@@ -38,7 +53,8 @@ services:
         condition: service_healthy
 
   db:
-    image: postgres:16
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    logging: *default-logging
     environment:
       POSTGRES_USER: littleduck
       POSTGRES_PASSWORD: littleduck
