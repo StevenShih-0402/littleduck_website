@@ -13,10 +13,10 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：awaiting-approval <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 中檢查
-- **下一步**：等待 user 回覆「合併」後歸檔
-- **暫停原因**：高風險，等待 user 回覆合併
+- **階段**：archived <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 歸檔
+- **下一步**：合併（合併後執行 [OPS:post] 4.1–4.6）
+- **暫停原因**：無
 - **更新**：主對話 — 2026-12-08 21:37
 
 ## 維運紀錄
@@ -145,3 +145,9 @@
 - 附進 PR 的 review.md 備註：新增第 3 輪 1 條（共 6 條）
 - 風險：命中 `deploy/**`，高風險；尚未在真實 R2／正式主機驗證
 - **收尾 HEAD**：`d985c6fef863a51bc848473ca2a9e9dfcfa1c3cd`
+
+## integrator — 歸檔（2026-12-08）
+
+- 歸檔路徑：`openspec/changes/archive/2026-12-08-sdp-212-db-backup/`；新增主規格 `openspec/specs/db-backup/spec.md`（+6 requirements）。
+- `openspec validate --specs`：31 passed, 0 failed。
+- tasks.md 的 [OPS:post] 4.1–4.6 未勾選，屬合併後維運任務，不擋歸檔。
