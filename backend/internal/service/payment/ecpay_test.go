@@ -227,3 +227,43 @@ func TestECPayVerifyCallback_MissingCheckMac(t *testing.T) {
 		t.Errorf("err = %v, want ErrCheckMacMismatch", err)
 	}
 }
+
+func TestECPayVerifyCallback_MissingSignConfig(t *testing.T) {
+	cases := map[string]func(c *config.ECPayConfig){
+		"缺 MerchantID": func(c *config.ECPayConfig) { c.MerchantID = "" },
+		"缺 HashKey":    func(c *config.ECPayConfig) { c.HashKey = "" },
+		"缺 HashIV":     func(c *config.ECPayConfig) { c.HashIV = "" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			full := testECPayConfig()
+			p := signedCallback(full, nil)
+			cfg := full
+			mutate(&cfg)
+
+			// Act
+			err := NewECPayService(cfg).VerifyCallback(p)
+
+			// Assert
+			if err != ErrNotConfigured {
+				t.Errorf("err = %v, want ErrNotConfigured", err)
+			}
+		})
+	}
+}
+
+func TestECPayVerifyCallback_MissingURLsStillVerifies(t *testing.T) {
+	// Arrange：只缺 ReturnURL、ClientBackURL，驗章設定齊全
+	cfg := testECPayConfig()
+	p := signedCallback(cfg, nil)
+	cfg.ReturnURL, cfg.ClientBackURL = "", ""
+
+	// Act
+	err := NewECPayService(cfg).VerifyCallback(p)
+
+	// Assert
+	if err != nil {
+		t.Errorf("缺網址仍應驗章通過: %v", err)
+	}
+}

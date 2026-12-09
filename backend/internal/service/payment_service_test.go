@@ -28,6 +28,7 @@ type mockDonationRepo struct {
 	findErr    error
 	markErr    error
 
+	findCalls       int
 	markPaidCalls   int
 	markFailedCalls int
 	paidArgs        struct {
@@ -62,6 +63,7 @@ func (m *mockDonationRepo) Create(d *model.Donation) error {
 	return nil
 }
 func (m *mockDonationRepo) FindByID(id string) (*model.Donation, error) {
+	m.findCalls++
 	if m.findErr != nil {
 		return nil, m.findErr
 	}
@@ -95,6 +97,17 @@ func (m *mockDonationRepo) MarkFailed(id string) (bool, error) {
 	}
 	d.Status = model.DonationStatusFailed
 	return true, nil
+}
+
+func (m *mockDonationRepo) ExpirePendingBefore(cutoff time.Time) (int64, error) {
+	var n int64
+	for _, d := range m.rows {
+		if d.Status == model.DonationStatusPending && d.CreatedAt.Before(cutoff) {
+			d.Status = model.DonationStatusExpired
+			n++
+		}
+	}
+	return n, nil
 }
 
 // 測試用綠界設定（官方文件範例金鑰）
@@ -772,8 +785,63 @@ func TestCallback_UnconfiguredRejectsEvenWithEmptyKeySignature(t *testing.T) {
 	got := svc.HandleECPayCallback(p)
 
 	// Assert
-	if got != "0|CheckMacValue Error" || repo.markPaidCalls != 0 {
+	if got != "0|ECPay Config Missing" || repo.markPaidCalls != 0 {
 		t.Errorf("設定不完整應拒絕: %q", got)
+	}
+	if d := repo.rows["LD261117153012A9K2QZ"]; d.Status != model.DonationStatusPending {
+		t.Errorf("紀錄不應改變: %s", d.Status)
+	}
+}
+
+// urlLessProvider 驗章設定齊全、但 Configured() 回報 false（模擬缺 ReturnURL／ClientBackURL）
+type urlLessProvider struct{ payment.PaymentProvider }
+
+func (urlLessProvider) Configured() bool { return false }
+
+func TestCallback_ConfiguredFalseButVerifiableStillProcesses(t *testing.T) {
+	// Arrange
+	repo := newMockDonationRepo(pendingDonation())
+	svc := newTestPaymentService(repo, bothOn(), paymentTestConfig())
+	svc.provider = urlLessProvider{svc.provider}
+
+	// Act
+	got := svc.HandleECPayCallback(signedParams(nil))
+
+	// Assert
+	if got != "1|OK" || repo.rows["LD261117153012A9K2QZ"].Status != model.DonationStatusPaid {
+		t.Errorf("得到 %q，狀態 %s", got, repo.rows["LD261117153012A9K2QZ"].Status)
+	}
+}
+
+func TestCallback_ExpiredBecomesPaidOnSuccessNotification(t *testing.T) {
+	// Arrange
+	d := pendingDonation()
+	d.Status = model.DonationStatusExpired
+	repo := newMockDonationRepo(d)
+	svc := newTestPaymentService(repo, bothOn(), paymentTestConfig())
+
+	// Act
+	got := svc.HandleECPayCallback(signedParams(nil))
+
+	// Assert
+	if got != "1|OK" || repo.rows[d.ID].Status != model.DonationStatusPaid {
+		t.Errorf("得到 %q，狀態 %s", got, repo.rows[d.ID].Status)
+	}
+}
+
+func TestCallback_ExpiredStaysExpiredOnFailedNotification(t *testing.T) {
+	// Arrange
+	d := pendingDonation()
+	d.Status = model.DonationStatusExpired
+	repo := newMockDonationRepo(d)
+	svc := newTestPaymentService(repo, bothOn(), paymentTestConfig())
+
+	// Act
+	got := svc.HandleECPayCallback(signedParams(func(p map[string]string) { p["RtnCode"] = "0" }))
+
+	// Assert
+	if got != "1|OK" || repo.rows[d.ID].Status != model.DonationStatusExpired {
+		t.Errorf("得到 %q，狀態 %s", got, repo.rows[d.ID].Status)
 	}
 }
 
@@ -802,7 +870,7 @@ func TestPaymentStatus_NotFoundReturns404(t *testing.T) {
 	svc := newTestPaymentService(newMockDonationRepo(), bothOn(), paymentTestConfig())
 
 	// Act
-	_, err := svc.Status("NOPE")
+	_, err := svc.Status("LD261117153012ZZZZZZ")
 
 	// Assert
 	assertAppErr(t, err, http.StatusNotFound, apperror.CodeNotFound)
@@ -815,8 +883,51 @@ func TestPaymentStatus_RepoErrorReturns500(t *testing.T) {
 	svc := newTestPaymentService(repo, bothOn(), paymentTestConfig())
 
 	// Act
-	_, err := svc.Status("X")
+	_, err := svc.Status("LD261117153012A9K2QZ")
 
 	// Assert
 	assertAppErr(t, err, http.StatusInternalServerError, apperror.CodeInternal)
+}
+
+func TestPaymentStatus_MalformedTradeNoReturns404WithoutQuery(t *testing.T) {
+	cases := map[string]string{
+		"種子編號":   "d1",
+		"小寫":     "ld261117153012a9k2qz",
+		"19 碼":   "LD261117153012A9K2Q",
+		"21 碼":   "LD261117153012A9K2QZZ",
+		"含非英數字元": "LD261117153012A9K2Q-",
+		"空字串":    "",
+		"日期段含字母": "LD26111715301XA9K2QZ",
+	}
+	for name, id := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			repo := newMockDonationRepo()
+			svc := newTestPaymentService(repo, bothOn(), paymentTestConfig())
+
+			// Act
+			_, err := svc.Status(id)
+
+			// Assert
+			assertAppErr(t, err, http.StatusNotFound, apperror.CodeNotFound)
+			if repo.findCalls != 0 {
+				t.Errorf("格式不符不應查詢資料庫，findCalls = %d", repo.findCalls)
+			}
+		})
+	}
+}
+
+func TestPaymentStatus_ExpiredReturnsExpired(t *testing.T) {
+	// Arrange
+	d := pendingDonation()
+	d.Status = model.DonationStatusExpired
+	svc := newTestPaymentService(newMockDonationRepo(d), bothOn(), paymentTestConfig())
+
+	// Act
+	v, err := svc.Status(d.ID)
+
+	// Assert
+	if err != nil || v.Status != "expired" {
+		t.Errorf("得到 %+v, %v", v, err)
+	}
 }

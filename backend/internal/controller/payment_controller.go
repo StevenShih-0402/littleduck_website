@@ -62,7 +62,7 @@ func (ctrl *PaymentController) Create(c *gin.Context) {
 //
 //	@Summary		綠界付款結果通知
 //	@Description	由綠界 server-to-server 呼叫，不受功能開關影響。一律 HTTP 200 text/plain：成功或重複通知回 1|OK；
-//	@Description	驗證失敗回 0|CheckMacValue Error、0|MerchantID Error、0|Order Not Found、0|Amount Mismatch；資料庫錯誤回 0|Internal Error（綠界會重送）。
+//	@Description	驗證失敗回 0|CheckMacValue Error、0|MerchantID Error、0|Order Not Found、0|Amount Mismatch；驗章設定（MerchantID、HashKey、HashIV）缺漏回 0|ECPay Config Missing；資料庫錯誤回 0|Internal Error（綠界會重送）。
 //	@Tags			payments
 //	@Accept			x-www-form-urlencoded
 //	@Produce		plain
@@ -85,7 +85,7 @@ func (ctrl *PaymentController) ECPayCallback(c *gin.Context) {
 // Status 查詢付款狀態
 //
 //	@Summary		查詢付款狀態
-//	@Description	以交易編號查詢，只回傳 trade_no、amount、status，不含贊助者名稱與留言；不受功能開關影響
+//	@Description	以交易編號查詢，只回傳 trade_no、amount、status，不含贊助者名稱與留言；不受功能開關影響。交易編號格式不符（非 LD + 12 碼數字 + 6 碼大寫英數）一律回 404，不查資料庫；status 為 pending／paid／failed／expired
 //	@Tags			payments
 //	@Produce		json
 //	@Param			trade_no	path		string	true	"交易編號（建立付款回傳的 trade_no）"

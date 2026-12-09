@@ -75,8 +75,12 @@ func (s *ECPayService) CreatePayment(input CreatePaymentInput) (*CreatePaymentRe
 	return &CreatePaymentResult{ActionURL: s.actionURL(), Params: params}, nil
 }
 
-// VerifyCallback 驗證綠界 callback：先驗 CheckMacValue，再比對 MerchantID
+// VerifyCallback 驗證綠界 callback：先確認驗章設定齊全，再驗 CheckMacValue，最後比對 MerchantID。
+// 只看驗章所需的三項設定；ReturnURL、ClientBackURL 與驗章無關，缺漏不影響。
 func (s *ECPayService) VerifyCallback(params map[string]string) error {
+	if s.cfg.MerchantID == "" || s.cfg.HashKey == "" || s.cfg.HashIV == "" {
+		return ErrNotConfigured
+	}
 	if !VerifyCheckMac(params, s.cfg.HashKey, s.cfg.HashIV) {
 		return ErrCheckMacMismatch
 	}

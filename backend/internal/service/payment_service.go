@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -43,6 +44,7 @@ const (
 	callbackNotFound      = "0|Order Not Found"
 	callbackAmountError   = "0|Amount Mismatch"
 	callbackInternalError = "0|Internal Error"
+	callbackConfigError   = "0|ECPay Config Missing"
 )
 
 // 交易編號：LD + yyMMddHHmmss + 6 碼英數，共 20 碼（綠界上限）
@@ -52,6 +54,9 @@ const (
 	tradeNoAlphabet    = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	tradeNoMaxAttempts = 2 // 主鍵碰撞時重產一次
 )
+
+// tradeNoPattern 合法交易編號：LD + 12 碼數字（yyMMddHHmmss）+ 6 碼大寫英數，共 20 碼
+var tradeNoPattern = regexp.MustCompile(`^LD[0-9]{12}[A-Z0-9]{6}$`)
 
 // PaymentInput 建立贊助付款的輸入
 type PaymentInput struct {
@@ -247,12 +252,12 @@ func appendTradeNo(base, tradeNo string) string {
 // HandleECPayCallback 依序：驗證 CheckMacValue → MerchantID → 查交易 → 金額 → SimulatePaid → RtnCode。
 // 驗證通過後只做條件更新，影響列數 0（重複通知、paid 不被改回）仍回 1|OK。
 func (s *paymentService) HandleECPayCallback(params map[string]string) string {
-	if !s.provider.Configured() {
-		// 設定不完整時無法驗證，一律拒絕（避免以空金鑰通過檢查）
-		return callbackMacError
-	}
+	// 驗章設定是否齊全由 VerifyCallback 判斷（ErrNotConfigured），不依賴 Configured()：
+	// 後者還包含 ReturnURL、ClientBackURL，與驗章無關。
 	if err := s.provider.VerifyCallback(params); err != nil {
 		switch {
+		case errors.Is(err, payment.ErrNotConfigured):
+			return callbackConfigError
 		case errors.Is(err, payment.ErrCheckMacMismatch):
 			return callbackMacError
 		case errors.Is(err, payment.ErrMerchantMismatch):
@@ -301,6 +306,10 @@ func (s *paymentService) paymentTime(raw string) time.Time {
 
 // Status 查詢付款狀態
 func (s *paymentService) Status(tradeNo string) (*PaymentStatusView, error) {
+	// 格式不符直接視為查無，不打資料庫（舊的 d1 類種子編號也在此被擋掉）
+	if !tradeNoPattern.MatchString(tradeNo) {
+		return nil, apperror.NotFound("付款紀錄不存在")
+	}
 	d, err := s.repo.FindByID(tradeNo)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {

@@ -14,6 +14,8 @@ var (
 	ErrCheckMacMismatch = errors.New("CheckMacValue 不符")
 	// ErrMerchantMismatch callback 的 MerchantID 與設定不同
 	ErrMerchantMismatch = errors.New("MerchantID 不符")
+	// ErrNotConfigured 驗章所需設定（MerchantID、HashKey、HashIV）任一缺漏
+	ErrNotConfigured = errors.New("金流驗章設定不完整")
 )
 
 // CreatePaymentInput 建立付款的輸入參數
@@ -40,6 +42,6 @@ type PaymentProvider interface {
 	// CreatePayment 建立付款交易，回傳導向金流頁面所需資訊
 	CreatePayment(input CreatePaymentInput) (*CreatePaymentResult, error)
 	// VerifyCallback 驗證金流商 callback 的合法性；
-	// 失敗時回傳 ErrCheckMacMismatch 或 ErrMerchantMismatch
+	// 失敗時回傳 ErrNotConfigured、ErrCheckMacMismatch 或 ErrMerchantMismatch
 	VerifyCallback(params map[string]string) error
 }
