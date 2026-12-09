@@ -20,3 +20,23 @@
 | 3 | BE | reviewer（評估 Teshima 判定） | — | — | design.md:164 vs tasks.md:22；docs/deployment-runbook.md:378、382、390 | design.md 執行驗證觀察點 3、tasks 2.1 | 觀察點 3 預期「無輸出」，但 3 行命中都在 runbook 搬移小節，為 tasks 2.1 明文允許的必要舊路徑 | 不成立：觀察點寫得太寬，不是實作問題；deploy/edge 與 cicd.md 皆無命中 |
 
 - **結果**：通過
+
+## 第 2 輪 — PR 中 — 2026-12-10
+
+- **範圍**：origin/main...HEAD（PR 中第 1 輪）
+- **已審到**：ba27b0f942d272472c1ee65b4e1028ee6ff9a2ac（收尾 HEAD）
+- **審查指令**：
+  - PR 中：CI 全綠（`ci/woodpecker/pr/ci-backend`、`ci/woodpecker/pr/ci-frontend`）；`/code-review high /home/steven/side_projects/littleduck_website/wt/sdp-254-staging-htpasswd-move origin/main...HEAD`；/security-review 已跑（`claude -p "/security-review"`，無發現）；reviewer 評定模式（已派）
+- **高風險檔案**：`deploy/edge/api-staging.conf.template`、`deploy/edge/web-staging.conf.template`、`deploy/edge/install-sites.sh`、`deploy/edge/test-install-sites.sh`、`deploy/edge/test-staging-auth.sh`
+- **風險等級**（只有 PR 中）：高 — 命中高風險檔案樣式 `deploy/**`；無破壞性 API 變更；/security-review 無成立發現
+
+| # | 端 | 來源 | 嚴重度 | 信心度 | 檔案:行號 | 對應需求 | 說明 | 處理 |
+|---|----|------|--------|--------|-----------|---------|------|------|
+| 1 | BE | /code-review | 中 | 高 | deploy/edge/install-sites.sh:45-47 | edge-sites › 安裝前在容器內檢查帳密檔；design.md Non-Goals／Risks | 檢查以容器 root `test -f`，只證明存在；權限讓 worker（uid 101）讀不到時 `test -f`、`nginx -t` 皆過，reload 後兩個 Staging 站台 500，靠 smoke 才發現。舊有邏輯（本次只改註解），3.1 已確認 worker 可讀，本次合併不觸發 | PR 備註（建議另開 issue 改 `docker exec -u nginx … test -r`） |
+| 2 | BE | /code-review | 中 | 高 | docs/deployment-runbook.md:346-347 | tasks 2.1（上線前第 1 步、輪替） | `$(… docker run … mkpasswd …)` 失敗時雜湊為空，`>` 仍把帳密檔覆寫成 `user:`，輪替時所有人無法登入 Staging | PR 備註（建議先產生到變數、檢查 `$6$` 開頭，寫暫存檔再 mv） |
+| 3 | BE | /code-review | 低 | 高 | docs/deployment-runbook.md:382-386 | tasks 2.1（搬移小節）、tasks 3.1 | 搬移指令沒有 `set -e`（tasks 3.1 有）；`chown`／`chmod --reference` 失敗時仍印出「容器內可見新帳密檔」（cp 失敗的部分不成立） | PR 備註 |
+| 4 | BE | /code-review | — | — | docs/deployment-runbook.md:385-386 | — | 搬移步驟只以 root `test -f` 驗證 | 不成立：與第 1 輪 #2 重複 |
+| 5 | BE | /code-review | — | — | docs/deployment-runbook.md:392 | — | 刪舊檔後回滾沒寫設定權限 | 不成立：與第 1 輪 #1 重複 |
+| 6 | BE | /code-review | 低 | 高 | docs/deployment-runbook.md:349 vs 353 | tasks 2.1（上線前第 1 步） | 第 353 行「root 一定讀得到，檢查無意義」與第 349 行 cap_drop: ALL 說明矛盾（root 無 CAP_DAC_OVERRIDE），容易讓維運誤以為 root `test -f` 可當讀取檢查 | PR 備註 |
+
+- **結果**：通過
