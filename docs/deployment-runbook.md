@@ -26,6 +26,7 @@
 |------|------|
 | 主機 | mygo_v2_anon 使用的 Hetzner Cloud CX23。已有 Docker、`deploy` 帳號（只能操作 docker、無 sudo）、外部網路 `mygo-edge` 與 certbot，建置方式見 mygo_v2_anon 的 `docs/deployment-runbook.md` 第 2 節 |
 | mygo 的 Nginx 要能載入外部站台 | mygo_v2_anon 的 Nginx 必須把主機 `/opt/edge-sites` 掛到容器 `/etc/nginx/edge-sites`，並在 http 區塊 `include /etc/nginx/edge-sites/*.conf;`。**這是 mygo_v2_anon 的變更（SDP-114）**，完成前 littleduck 的 api、web 與 Woodpecker 都無法對外 |
+| mygo 的 Nginx 要唯讀掛載秘密目錄 | mygo_v2_anon 的 Nginx 必須把主機 `/opt/mygo-v2-auth` 唯讀掛在容器 `/etc/nginx/auth`（Staging 帳密檔放這裡，SDP-254）。`/opt/edge-sites` 是 `deploy` 可寫的站台設定目錄，不放秘密 |
 | DNS | `ci.stevenshih-littleduck.com`、`api.stevenshih-littleduck.com`、`api.staging.stevenshih-littleduck.com` 三筆 A 記錄指向主機 IP，Cloudflare 代理狀態設為 DNS only（灰雲），HTTP-01 驗證與憑證續約需要直連；前端的兩筆 DNS 見第 3 節（同樣 DNS only） |
 
 ## 1. Woodpecker 初次建置
@@ -332,22 +333,24 @@ SDP-181 起，前端 Staging（`staging.stevenshih-littleduck.com`）與後端 S
 
 | 項目 | 位置 |
 |------|------|
-| 帳密雜湊檔 | 主機 `/opt/edge-sites/littleduck-staging.htpasswd`（Nginx 容器內 `/etc/nginx/edge-sites/littleduck-staging.htpasswd`） |
+| 帳密雜湊檔 | 主機 `/opt/mygo-v2-auth/littleduck-staging.htpasswd`（Nginx 容器內 `/etc/nginx/auth/littleduck-staging.htpasswd`，唯讀掛載）。`/opt/edge-sites` 不放秘密（SDP-249、SDP-254） |
 | 帳密明文（冒煙用） | Woodpecker secret `staging_basic_auth`，值為 `帳號:密碼` |
 | 通行 cookie 值 | Woodpecker secret `staging_gate_token`，`openssl rand -hex 32` 的輸出 |
 
 ### 上線前（合併 SDP-181 的 PR 之前完成）
 
-1. **建立帳密檔**：以 `deploy` 登入主機執行。用 Nginx 映像內的 `mkpasswd` 產生 SHA-512 crypt（`$6$`）雜湊，密碼從標準輸入讀，不留在指令列與 shell 歷史：
+1. **建立帳密檔**：以 root 在主機執行（`/opt/mygo-v2-auth` 是 `root:root 755`，`deploy` 不能寫入）。用 Nginx 映像內的 `mkpasswd` 產生 SHA-512 crypt（`$6$`）雜湊，密碼從標準輸入讀，不留在指令列與 shell 歷史：
    ```bash
    read -r -p '帳號：' u
    read -r -s -p '密碼：' p; echo
    printf '%s:%s\n' "$u" "$(printf '%s' "$p" | docker run --rm -i nginx:1.27-alpine mkpasswd -m sha512 -P 0)" \
-     > /opt/edge-sites/littleduck-staging.htpasswd
+     > /opt/mygo-v2-auth/littleduck-staging.htpasswd
    unset p
-   chmod 644 /opt/edge-sites/littleduck-staging.htpasswd   # 只含雜湊；Nginx worker 不是 deploy，需要可讀
+   # 擁有者與權限比照 mygo 的 staging.htpasswd（Nginx 容器 cap_drop: ALL，權限錯會讓驗證回 500）
+   chown --reference=/opt/mygo-v2-auth/staging.htpasswd /opt/mygo-v2-auth/littleduck-staging.htpasswd
+   chmod --reference=/opt/mygo-v2-auth/staging.htpasswd /opt/mygo-v2-auth/littleduck-staging.htpasswd
    docker exec -u nginx "$(docker ps -q --filter label=com.docker.compose.project=mygo-v2 --filter label=com.docker.compose.service=nginx)" \
-     test -r /etc/nginx/edge-sites/littleduck-staging.htpasswd && echo Nginx worker 可讀   # 以 worker 帳號檢查；root 一定讀得到，檢查無意義
+     test -r /etc/nginx/auth/littleduck-staging.htpasswd && echo Nginx worker 可讀   # 以 worker 帳號檢查；root 一定讀得到，檢查無意義
    ```
    沒有這個檔時 `install-sites.sh` 會以「帳密檔 … 不存在，請先依 runbook 建立」中止部署。
 2. **建 secret**：建在 Woodpecker（repo 設定 → Secrets，或 `woodpecker-cli repo secret add`），兩個都只開 `push` 事件，不開放 `pull_request`：
@@ -367,8 +370,26 @@ SDP-181 起，前端 Staging（`staging.stevenshih-littleduck.com`）與後端 S
 
 ### 輪替
 
-- **帳密**：照「上線前」第 1 步重建帳密檔（Nginx 每個請求都會讀檔，不必 reload），再更新 secret `staging_basic_auth`。瀏覽器已有的通行 cookie 仍有效，要讓所有人重新登入就一併輪替通行值。
+- **帳密**：以 root 照「上線前」第 1 步重建 `/opt/mygo-v2-auth/littleduck-staging.htpasswd`（Nginx 每個請求都會讀檔，不必 reload），再更新 secret `staging_basic_auth`。瀏覽器已有的通行 cookie 仍有效，要讓所有人重新登入就一併輪替通行值。
 - **通行值**：更新 secret `staging_gate_token` 後，在 Woodpecker 對最近一次 `main` 的 push pipeline 按 Restart，重跑 `cd-frontend-staging`。舊 cookie 立刻失效，使用者重新輸入一次帳密即可。
+
+### 帳密檔搬移（SDP-254）
+
+SDP-181 起帳密檔放在 `/opt/edge-sites/littleduck-staging.htpasswd`，與 `deploy` 可寫的站台設定同目錄。SDP-254 改放 `/opt/mygo-v2-auth`（舊路徑只在此說明）。順序不可顛倒，全部在主機以 root 執行：
+
+1. **合併前複製**（保留舊檔，線上仍讀舊路徑）：
+   ```bash
+   s=/opt/edge-sites/littleduck-staging.htpasswd; d=/opt/mygo-v2-auth/littleduck-staging.htpasswd; r=/opt/mygo-v2-auth/staging.htpasswd
+   cp "$s" "$d"; chown --reference="$r" "$d"; chmod --reference="$r" "$d"
+   cmp "$s" "$d"; stat -c '%U:%G %a %n' "$r" "$d"   # 兩行擁有者與權限要相同
+   docker exec "$(docker ps -q --filter label=com.docker.compose.project=mygo-v2 --filter label=com.docker.compose.service=nginx)" \
+     test -f /etc/nginx/auth/littleduck-staging.htpasswd && echo 容器內可見新帳密檔
+   ```
+2. **合併 PR**：兩條 Staging CD 渲染新樣板，`install-sites.sh` 在容器內確認新路徑有檔案後才 reload，smoke 驗證帶帳密 2xx、不帶 401。
+3. **驗證**：兩條 pipeline 成功後，以真實帳密 curl 兩站（不帶 401、帶 200），並在主機確認 `grep -h auth_basic_user_file /opt/edge-sites/littleduck-*staging.conf` 都是新路徑。
+4. **刪舊檔**：驗證通過才 `rm /opt/edge-sites/littleduck-staging.htpasswd`，並確認 `/opt/edge-sites` 沒有任何 `*.htpasswd`，再 curl 一次。
+
+回滾：刪舊檔之前，revert 該 PR 讓兩條 Staging pipeline 重跑，即回到舊路徑；刪舊檔之後要回滾，先把新檔複製回 `/opt/edge-sites` 再 revert。忘了在合併前複製時，`install-sites.sh` 會中止部署（線上不變），補複製後在 Woodpecker 重跑兩條 pipeline。
 
 ### 回滾
 

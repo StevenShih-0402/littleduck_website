@@ -223,7 +223,7 @@ Hetzner 主機的 80／443 由 mygo_v2_anon 的 Nginx 佔用。本 repo 的站�
 
 兩個 Staging 站台在 Nginx 層以 HTTP Basic Auth 擋住沒有帳密的人，Production 站台不受影響。建立帳密檔、輪替與回滾見 runbook「Staging 身分驗證」。
 
-- **帳密檔**：兩站共用主機 `/opt/edge-sites/littleduck-staging.htpasswd`（容器內 `/etc/nginx/edge-sites/littleduck-staging.htpasswd`），SHA-512 crypt 雜湊，手動建立、不進版控。檔名不是 `.conf`，不會被 `include *.conf` 載入，也不會被 `install-sites.sh` 的備份／還原動到。
+- **帳密檔**：兩站共用主機 `/opt/mygo-v2-auth/littleduck-staging.htpasswd`（容器內 `/etc/nginx/auth/littleduck-staging.htpasswd`，mygo 的 Nginx 唯讀掛載），SHA-512 crypt 雜湊，由 root 手動建立、不進版控，權限比照 mygo 的 `staging.htpasswd`。站台設定目錄 `/opt/edge-sites` 不放秘密（SDP-254）。
 - **後端 Staging**（`api-staging.conf.template`）：全站要帳密，含 `/health`、`/swagger/`；唯一例外是綠界付款結果通知 `POST /api/v1/payments/ecpay/callback`（伺服器對伺服器，由後端 CheckMacValue 驗證）。
 - **前端 Staging 同源轉送**（`web-staging.conf.template`）：`location /api/` 轉送到 `littleduck-api-staging:8080`，主機 `.env` 的 `API_BASE_URL` 是前端 Staging 自己。理由：跨站呼叫時 CORS 預檢不帶帳密，會被 401 擋下。
 - **通行 cookie `ld_staging_gate`**：通過 Basic Auth 的回應會帶 `Set-Cookie: ld_staging_gate=<通行值>`（HttpOnly、Secure、SameSite=Strict）；之後帶正確 cookie 的請求免再驗 Basic Auth，讓帶 `Authorization: Bearer` 的管理員請求能通過（Bearer 與 Basic 共用同一個標頭）。通行值來自 secret `staging_gate_token`，`frontend-bundle.sh` 會檢查它是 32 字元以上的十六進位字串。map 用錨定正規式比對，因為 64 字元的字串鍵會超過預設 `map_hash_bucket_size`。
