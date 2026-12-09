@@ -31,7 +31,7 @@
 站台安裝腳本 SHALL 在放入任何站台設定之前，對每個 `littleduck-*.conf` 以 `auth_basic_user_file` 引用的檔案，在 mygo-v2 的 Nginx 容器內確認檔案存在；不存在 MUST 中止且不更動站台目錄。「無法在容器內檢查」與「檔案不存在」MUST 以不同訊息回報。
 
 #### Scenario: 帳密檔存在
-- **WHEN** 站台設定引用的帳密檔已放在主機站台目錄並掛進 Nginx 容器
+- **WHEN** 站台設定引用的帳密檔已放在主機秘密目錄（`/opt/mygo-v2-auth`），並掛進 Nginx 容器（`/etc/nginx/auth`）
 - **THEN** 檢查通過，安裝照常進行（`nginx -t` 通過後 reload），結束碼為 0
 
 #### Scenario: 帳密檔不存在

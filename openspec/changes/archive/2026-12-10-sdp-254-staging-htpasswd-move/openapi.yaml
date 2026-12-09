@@ -1,0 +1,6 @@
+openapi: 3.0.3
+info:
+  title: littleduck_website API — sdp-254-staging-htpasswd-move
+  version: 0.0.0
+  description: 本次無 API 變動。變更範圍只有 deploy/edge/ 的 Staging 站台樣板、install-sites.sh 註解、兩支本機測試腳本與部署文件（帳密檔路徑搬移）。
+paths: {}
