@@ -1,0 +1,183 @@
+openapi: 3.0.3
+info:
+  title: LittleDuck API — SDP-243 贊助後端收尾
+  version: 0.1.0
+  description: |
+    草稿（architect）；後端 Agent 實作後就地定稿，並與 backend/docs/swagger.yaml 的 /api/v1/payments*、/api/v1/donations 對齊。
+    本次沒有新增或移除路徑與欄位，皆為非破壞性變更：
+    - GET /api/v1/payments/{trade_no}：trade_no 不符 ^LD[0-9]{12}[A-Z0-9]{6}$ 時回 404 NOT_FOUND（不查資料庫）；status 新增列舉值 expired。
+    - POST /api/v1/payments/ecpay/callback：新增回應字串 0|ECPay Config Missing（MerchantID、HashKey、HashIV 任一未設定）；ReturnURL／ClientBackURL 缺漏不再讓通知被拒。
+    - GET /api/v1/donations：每筆的 status 新增列舉值 expired。
+    回應使用既有統一封包 {code, message, data}；綠界 callback 依綠界規範回 text/plain。
+servers:
+  - url: http://localhost:8080
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [BAD_REQUEST, UNAUTHORIZED, NOT_FOUND, INTERNAL_ERROR, FEATURE_DISABLED, PAYMENT_UNAVAILABLE]
+        message:
+          type: string
+    DonationStatus:
+      type: string
+      enum: [pending, paid, failed, expired]
+      description: |
+        pending：已建立、等待綠界通知；paid：已付款；failed：綠界通知付款失敗；
+        expired（本次新增）：建立超過 24 小時仍未付款。expired 之後若綠界補送付款成功通知，仍會轉為 paid。
+    PaymentStatus:
+      type: object
+      required: [trade_no, amount, status]
+      properties:
+        trade_no:
+          type: string
+          pattern: '^LD[0-9]{12}[A-Z0-9]{6}$'
+          example: LD261117153012A9K2QZ
+        amount:
+          type: integer
+          example: 100
+        status:
+          $ref: '#/components/schemas/DonationStatus'
+    Donation:
+      type: object
+      description: 後台贊助紀錄；本次只有 status 的列舉值新增 expired
+      required: [id, date, amt, name, note, status, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        date:
+          type: string
+        amt:
+          type: integer
+        name:
+          type: string
+        note:
+          type: string
+        status:
+          $ref: '#/components/schemas/DonationStatus'
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+        ecpay_trade_no:
+          type: string
+        payment_type:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+paths:
+  /api/v1/payments/{trade_no}:
+    get:
+      tags: [payments]
+      summary: 查詢付款狀態
+      description: |
+        公開端點，不受功能開關影響。只回傳 trade_no、amount、status。
+        trade_no 必須符合本系統交易編號格式（LD + 12 位數字 + 6 碼大寫英數，共 20 碼），不符時回 404，不查資料庫。
+      parameters:
+        - name: trade_no
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 建立付款回傳的 trade_no
+      responses:
+        '200':
+          description: 查詢成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: string
+                    example: OK
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PaymentStatus'
+        '404':
+          description: NOT_FOUND（格式不符或查無交易，兩者訊息相同）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/payments/ecpay/callback:
+    post:
+      tags: [payments]
+      summary: 綠界付款結果通知
+      description: |
+        由綠界 server-to-server 呼叫，不受功能開關影響。只要求 MerchantID、HashKey、HashIV 齊全；ReturnURL、ClientBackURL 是否設定不影響通知處理。
+        一律 HTTP 200 text/plain：成功或重複通知回 1|OK；失敗回下列其一（綠界收到非 1|OK 會重送）。
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties:
+                type: string
+      responses:
+        '200':
+          description: 處理結果
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum:
+                  - '1|OK'
+                  - '0|ECPay Config Missing'
+                  - '0|CheckMacValue Error'
+                  - '0|MerchantID Error'
+                  - '0|Order Not Found'
+                  - '0|Amount Mismatch'
+                  - '0|Internal Error'
+  /api/v1/donations:
+    get:
+      tags: [donations]
+      summary: 贊助紀錄列表（後台）
+      description: 既有端點；本次只有每筆的 status 新增列舉值 expired。
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 贊助紀錄清單（依建立時間新到舊）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: string
+                    example: OK
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Donation'
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
