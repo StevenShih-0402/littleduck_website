@@ -13,9 +13,9 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 前審查
-- **下一步**：Teshima 收尾
+- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 收尾（開 PR）
+- **下一步**：PR 中檢查
 - **暫停原因**：無
 - **更新**：主對話 — 2026-12-09 PR 前審查第 1 輪通過
 
@@ -62,3 +62,19 @@
 - **規格免同步聲明**：無
 - **風險**：命中高風險檔案樣式（model、payment、payment_controller），需 user 回覆「合併」。未跑 govulncheck、npm audit（CI 負責）。
 - **退回**：無
+
+## integrator（Teshima）— 收尾
+
+- 重切前 SHA `OLD`：`9c20450070aa44ec295684e55e884c6b7d120788`
+- 重切起點 `FROM`：`a1966a5586fc56c21b8d7051beabb706cd836059`（merge-base，尚無 PR）
+- 重切後 commit：
+  - `b096ce4` feat(backend): 待付款逾時自動轉為 expired
+  - `7c3b9f2` fix(backend): 付款 callback 驗章設定檢查與 Status 編號格式驗證
+  - `1fb76c9` docs(backend): 更新 swagger 文件
+  - `fa4ac25` docs(openspec): 提案、規格、交接與審查紀錄
+- tree 比對：`git diff OLD HEAD` 為空
+- PR：https://github.com/StevenShih-0402/littleduck_website/pull/48
+- 附進 PR 的 review.md 備註：2 條
+- 風險：repository SQL 條件僅 mock 測試（見 PR 備註 1）
+
+**收尾 HEAD**：`fa4ac2559edc37e53cad4b269d588857c3ff2007`
