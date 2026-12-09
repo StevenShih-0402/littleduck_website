@@ -28,6 +28,8 @@ type DonationRepository interface {
 	MarkPaid(id string, paidAt time.Time, ecpayTradeNo, paymentType string) (bool, error)
 	// MarkFailed 條件更新為 failed（WHERE id=? AND status='pending'）；回傳是否有列被更新
 	MarkFailed(id string) (bool, error)
+	// ExpirePendingBefore 把 status='pending' 且 created_at < cutoff 的列改為 expired；回傳影響列數
+	ExpirePendingBefore(cutoff time.Time) (int64, error)
 }
 
 // gormDonationRepository DonationRepository 的 GORM 實作
@@ -106,6 +108,17 @@ func (r *gormDonationRepository) MarkFailed(id string) (bool, error) {
 		return false, res.Error
 	}
 	return res.RowsAffected > 0, nil
+}
+
+// ExpirePendingBefore 把建立時間早於 cutoff 的 pending 紀錄標為 expired；其他狀態不受影響
+func (r *gormDonationRepository) ExpirePendingBefore(cutoff time.Time) (int64, error) {
+	res := r.db.Model(&model.Donation{}).
+		Where("status = ? AND created_at < ?", model.DonationStatusPending, cutoff).
+		Update("status", model.DonationStatusExpired)
+	if res.Error != nil {
+		return 0, res.Error
+	}
+	return res.RowsAffected, nil
 }
 
 // isUniqueViolation 判斷是否為主鍵／唯一鍵衝突（不直接相依 pgconn，以 SQLState 介面判斷）
