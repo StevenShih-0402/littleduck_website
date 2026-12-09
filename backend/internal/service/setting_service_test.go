@@ -99,3 +99,42 @@ func TestSettingUpdate_SocialURLValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingUpdate_SponsorTierAmount(t *testing.T) {
+	tiers := func(amts ...int) model.Sponsor {
+		sp := model.Sponsor{}
+		for _, a := range amts {
+			sp.Tiers = append(sp.Tiers, model.SponsorTier{Amt: a})
+		}
+		return sp
+	}
+	valid := [][]int{{10}, {20000}, {}, {50, 10, 20000}}
+	for _, amts := range valid {
+		repo := &mockSettingRepo{}
+		_, err := NewSettingService(repo).Update(model.SiteSetting{Title: "t", Sponsor: tiers(amts...)})
+		if err != nil || repo.saved == nil {
+			t.Errorf("%v 應合法並寫入，得到 %v", amts, err)
+		}
+	}
+	invalid := []struct {
+		amts []int
+		msg  string
+	}{
+		{[]int{9}, "第 1 個金額按鈕：金額需為 10～20000 元的整數"},
+		{[]int{20001}, "第 1 個金額按鈕：金額需為 10～20000 元的整數"},
+		{[]int{0}, "第 1 個金額按鈕：金額需為 10～20000 元的整數"},
+		{[]int{-1}, "第 1 個金額按鈕：金額需為 10～20000 元的整數"},
+		{[]int{50, 100, 20001}, "第 3 個金額按鈕：金額需為 10～20000 元的整數"},
+	}
+	for _, c := range invalid {
+		repo := &mockSettingRepo{}
+		_, err := NewSettingService(repo).Update(model.SiteSetting{Title: "t", Sponsor: tiers(c.amts...)})
+		appErr, ok := apperror.AsAppError(err)
+		if !ok || appErr.Status != http.StatusBadRequest || appErr.Message != c.msg {
+			t.Errorf("%v 應回 400「%s」，得到 %v", c.amts, c.msg, err)
+		}
+		if repo.saved != nil {
+			t.Errorf("%v 不應寫入", c.amts)
+		}
+	}
+}

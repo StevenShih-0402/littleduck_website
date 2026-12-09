@@ -1,0 +1,110 @@
+openapi: 3.0.3
+info:
+  title: littleduck API — sdp-242-sponsor-frontend-polish
+  version: 0.0.0
+  description: |
+    本次只有 PUT /api/v1/settings 的行為變動：多一種 400 情況（贊助檔位金額超出 10～20000）。
+    狀態碼 400 與錯誤碼 BAD_REQUEST 都是既有的，路徑、request／成功 response 不變，不是破壞性變更。
+    前端另沿用既有端點的既有行為（不在本檔）：GET /api/v1/payments/{trade_no} 查無交易時回 404 NOT_FOUND、
+    GET /api/v1/donations。完整契約以後端 Swagger（backend/docs/）為準。
+paths:
+  /api/v1/settings:
+    put:
+      summary: 更新網站設定
+      description: 更新站台設定，需管理員身分；更新後立即反映於公開讀取。
+      tags: [settings]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteSetting'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SiteSetting'
+        '400':
+          description: |
+            標題為空、社群連結網址格式不正確，或贊助檔位金額超出 10～20000（本次新增的情況）。
+            設定內容無法解析（含檔位金額不是整數）時訊息為「設定內容格式錯誤」。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+              examples:
+                tierOutOfRange:
+                  summary: 第 2 個檔位金額為 5（本次新增）
+                  value:
+                    code: BAD_REQUEST
+                    message: 第 2 個金額按鈕：金額需為 10～20000 元的整數
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data: {}
+    SponsorTier:
+      type: object
+      properties:
+        amt:
+          type: integer
+          minimum: 10
+          maximum: 20000
+          description: 金額（新台幣元）；本次起後端驗證 10～20000
+        label:
+          type: string
+    Sponsor:
+      type: object
+      properties:
+        title:
+          type: string
+        subtitle:
+          type: string
+        tiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/SponsorTier'
+    SocialLink:
+      type: object
+      properties:
+        label:
+          type: string
+        url:
+          type: string
+    SiteSetting:
+      type: object
+      description: 只列與本次相關的欄位；其餘欄位（titleEn、owner、aka、tagline、subtitle、motto、announcement、catsBlog、catsWorks）不變
+      properties:
+        title:
+          type: string
+        social:
+          type: array
+          items:
+            $ref: '#/components/schemas/SocialLink'
+        sponsor:
+          $ref: '#/components/schemas/Sponsor'
