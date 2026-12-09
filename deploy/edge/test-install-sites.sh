@@ -30,7 +30,7 @@ container=$(docker run -d \
 # 憑證只建立在容器內，主機上沒有同路徑檔案
 docker exec "$container" sh -c 'mkdir -p /etc/letsencrypt/live/test.example && touch /etc/letsencrypt/live/test.example/fullchain.pem /etc/letsencrypt/live/test.example/privkey.pem'
 # 帳密檔同樣只建立在容器內
-docker exec "$container" sh -c 'mkdir -p /etc/nginx/edge-sites && touch /etc/nginx/edge-sites/littleduck-staging.htpasswd'
+docker exec "$container" sh -c 'mkdir -p /etc/nginx/auth && touch /etc/nginx/auth/littleduck-staging.htpasswd'
 
 mkdir -p "$work/src-ok" "$work/src-missing" "$work/src-auth-ok" "$work/src-auth-missing" "$work/bin"
 cat > "$work/src-ok/littleduck-test.conf" <<'CONF'
@@ -43,11 +43,11 @@ cat > "$work/src-missing/littleduck-test.conf" <<'CONF'
 CONF
 cat > "$work/src-auth-ok/littleduck-test.conf" <<'CONF'
 # ssl_certificate /etc/letsencrypt/live/test.example/fullchain.pem;
-# auth_basic_user_file /etc/nginx/edge-sites/littleduck-staging.htpasswd;
+# auth_basic_user_file /etc/nginx/auth/littleduck-staging.htpasswd;
 CONF
 cat > "$work/src-auth-missing/littleduck-test.conf" <<'CONF'
 # ssl_certificate /etc/letsencrypt/live/test.example/fullchain.pem;
-# auth_basic_user_file /etc/nginx/edge-sites/missing.htpasswd;
+# auth_basic_user_file /etc/nginx/auth/missing.htpasswd;
 CONF
 
 real_docker=$(command -v docker)

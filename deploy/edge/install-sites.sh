@@ -5,7 +5,7 @@
 # 用法：install-sites.sh <渲染好的 .conf 所在目錄>
 # 前置：mygo_v2_anon 的 Nginx 已把主機 /opt/edge-sites 掛到容器 /etc/nginx/edge-sites 並 include *.conf。
 # 前置：Nginx 容器須以相同路徑（/etc/letsencrypt）掛載憑證目錄；憑證檢查在容器內進行，主機目錄權限不影響。
-# 前置：站台以 auth_basic_user_file 引用的帳密檔（例：Staging 的 /etc/nginx/edge-sites/littleduck-staging.htpasswd）
+# 前置：站台以 auth_basic_user_file 引用的帳密檔（例：Staging 的 /etc/nginx/auth/littleduck-staging.htpasswd，主機位置 /opt/mygo-v2-auth，Nginx 唯讀掛載）
 #       須依 runbook 先在主機建立；檢查同樣在容器內進行，缺檔就中止。
 # 只動 littleduck-*.conf，不碰 mygo 自己的設定。
 set -eu

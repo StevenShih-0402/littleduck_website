@@ -58,7 +58,7 @@ mkdir -p "$work/sites"
 FRONTEND_STAGING_HOST=$web_host API_STAGING_HOST=$api_host STAGING_GATE_TOKEN=$token \
     sh "$here/render.sh" "$work/sites" web-staging api-staging >/dev/null || { echo "渲染樣板失敗" >&2; exit 1; }
 
-# Edge Nginx：站台目錄掛在與主機相同的 /etc/nginx/edge-sites，容器內產生自簽憑證與 $6$ 帳密檔後啟動
+# Edge Nginx：站台目錄掛在與主機相同的 /etc/nginx/edge-sites（不放帳密檔）；容器內產生自簽憑證與 $6$ 帳密檔（放 /etc/nginx/auth，同主機配置）後啟動
 docker run -d --name "$edge_name" --network "$network" -p 127.0.0.1::443 \
     -v "$work/sites:/etc/nginx/edge-sites" \
     -e WEB_HOST="$web_host" -e API_HOST="$api_host" -e AUTH_USER="$user" -e AUTH_PASSWORD="$password" \
@@ -70,7 +70,8 @@ docker run -d --name "$edge_name" --network "$network" -p 127.0.0.1::443 \
             openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$h" \
                 -keyout "/etc/letsencrypt/live/$h/privkey.pem" -out "/etc/letsencrypt/live/$h/fullchain.pem" 2>/dev/null
         done
-        printf "%s:%s\n" "$AUTH_USER" "$(mkpasswd -m sha512 "$AUTH_PASSWORD")" > /etc/nginx/edge-sites/littleduck-staging.htpasswd
+        mkdir -p /etc/nginx/auth
+        printf "%s:%s\n" "$AUTH_USER" "$(mkpasswd -m sha512 "$AUTH_PASSWORD")" > /etc/nginx/auth/littleduck-staging.htpasswd
         echo "include /etc/nginx/edge-sites/*.conf;" > /etc/nginx/conf.d/default.conf
         nginx -t
         touch /tmp/ready
