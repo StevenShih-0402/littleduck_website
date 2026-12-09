@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"log"
 
 	"go.uber.org/zap"
@@ -51,6 +52,11 @@ func main() {
 	}, zapLog); err != nil {
 		zapLog.Fatal("種子資料寫入失敗", zap.Error(err))
 	}
+
+	// 背景定期把逾時未付款的贊助紀錄標為 expired（程序結束時隨之終止）
+	expirerCtx, stopExpirer := context.WithCancel(context.Background())
+	defer stopExpirer()
+	go service.NewPaymentExpirer(repository.NewDonationRepository(db), zapLog).Run(expirerCtx)
 
 	r := router.New(cfg, zapLog, db)
 

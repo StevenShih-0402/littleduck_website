@@ -1024,7 +1024,7 @@ const docTemplate = `{
         },
         "/api/v1/payments/ecpay/callback": {
             "post": {
-                "description": "由綠界 server-to-server 呼叫，不受功能開關影響。一律 HTTP 200 text/plain：成功或重複通知回 1|OK；\n驗證失敗回 0|CheckMacValue Error、0|MerchantID Error、0|Order Not Found、0|Amount Mismatch；資料庫錯誤回 0|Internal Error（綠界會重送）。",
+                "description": "由綠界 server-to-server 呼叫，不受功能開關影響。一律 HTTP 200 text/plain：成功或重複通知回 1|OK；\n驗證失敗回 0|CheckMacValue Error、0|MerchantID Error、0|Order Not Found、0|Amount Mismatch；驗章設定（MerchantID、HashKey、HashIV）缺漏回 0|ECPay Config Missing；資料庫錯誤回 0|Internal Error（綠界會重送）。",
                 "consumes": [
                     "application/x-www-form-urlencoded"
                 ],
@@ -1047,7 +1047,7 @@ const docTemplate = `{
         },
         "/api/v1/payments/{trade_no}": {
             "get": {
-                "description": "以交易編號查詢，只回傳 trade_no、amount、status，不含贊助者名稱與留言；不受功能開關影響",
+                "description": "以交易編號查詢，只回傳 trade_no、amount、status，不含贊助者名稱與留言；不受功能開關影響。交易編號格式不符（非 LD + 12 碼數字 + 6 碼大寫英數）一律回 404，不查資料庫；status 為 pending／paid／failed／expired",
                 "produces": [
                     "application/json"
                 ],
@@ -1525,7 +1525,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
-                    "description": "pending / paid / failed",
+                    "description": "pending / paid / failed / expired",
                     "type": "string"
                 },
                 "updated_at": {

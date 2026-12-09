@@ -114,7 +114,7 @@ func TestNew_MountsAPIV1Routes(t *testing.T) {
 		{http.MethodGet, "/api/v1/articles"},
 		{http.MethodPost, "/api/v1/payments"},
 		{http.MethodPost, "/api/v1/payments/ecpay/callback"},
-		{http.MethodGet, "/api/v1/payments/NOPE"},
+		{http.MethodGet, "/api/v1/payments/LD261117153012ZZZZZZ"},
 	} {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
