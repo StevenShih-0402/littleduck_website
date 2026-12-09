@@ -13,9 +13,9 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：維運（PR 前）
-- **下一步**：Teshima 收尾
+- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 收尾（開 PR）
+- **下一步**：PR 中檢查
 - **暫停原因**：無
 - **更新**：主對話 — 2026-12-10
 
@@ -72,3 +72,19 @@
 - **核對**：tasks.md 無未勾選 `[BE]`；待維運 3.1（OPS:pre，合併前必做）、3.2、3.3、3.4（OPS:post）。commit 僅動 deploy/、docs/、變更目錄，無越界；proposal.md 僅「提案」commit。worktree 乾淨且與 origin 一致。
 - **風險**：命中 `deploy/**`，高風險，需 user 回覆「合併」；3.1 必須在合併前由 user 以 root 手動完成。
 - **退回**：無。
+
+---
+
+## integrator（Teshima）— 收尾
+
+- **重切前 SHA（OLD）**：`bc725158860405d514a66871cb26b8d57affe4b0`
+- **重切起點（FROM）**：`85388c2b5b7d3d6c655cc37d241e4038e65d14cd`（merge-base，尚無 PR）
+- **重切後 commit**：
+  - `5ac48be` improvement(deploy): Staging 帳密檔改用 /etc/nginx/auth 新路徑（SDP-254）
+  - `ce42183` docs: 更新帳密檔路徑並新增搬移與回滾小節（SDP-254）
+  - `ba27b0f` docs(openspec): SDP-254 提案、規格、任務與審查紀錄
+- **tree 比對**：`git diff OLD HEAD` 為空。
+- **檢查後變動**：檢查通過後只有 handoff.md、review.md，以及 tasks.md 的 3.1 維運行被勾選，不需重新檢查。
+- **PR**：https://github.com/StevenShih-0402/littleduck_website/pull/50（附 review.md PR 備註 3 條：2 條成立、1 條不成立）
+- **風險**：高（命中 `deploy/**`）；3.1 已完成，合併後要做 3.2～3.4。
+- **收尾 HEAD**：`ba27b0f942d272472c1ee65b4e1028ee6ff9a2ac`
