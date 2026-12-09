@@ -13,9 +13,9 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 前審查
-- **下一步**：Teshima 收尾
+- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 收尾（開 PR）
+- **下一步**：PR 中檢查
 - **暫停原因**：無
 - **更新**：主對話 — 2026-12-09
 
@@ -100,3 +100,16 @@
 - **待維運**：無。
 - **風險**：正式環境若已存有超界檔位，部署後更新設定會被 400，需先在贊助管理改正；後台畫面（KPI、儲存前檢查）無執行觀察點，只由單元測試涵蓋。
 - **退回**：無。
+
+## integrator（Teshima）— 收尾
+
+- 重切前 SHA（OLD）：`d54e34796c745fd96be13f29e32655b4cb1c9dfc`
+- 重切起點（FROM）：`a1966a5586fc56c21b8d7051beabb706cd836059`（merge-base）
+- 重切後 commit：
+  - `4f1b941 fix(api): 設定更新時檢查贊助檔位金額並補上 OpenSpec 變更`
+  - `a75e00f fix(web): 修正贊助結果頁、bfcache 與後台 KPI 檔位檢查`
+- tree 比對：`git diff OLD HEAD` 為空
+- PR：https://github.com/StevenShih-0402/littleduck_website/pull/49
+- 附進 PR 的 review.md 備註：0 條
+- 風險：無新增
+- **收尾 HEAD**：`a75e00f2846795d1bead9e1ec794b801c72067ee`
