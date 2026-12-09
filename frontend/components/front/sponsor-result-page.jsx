@@ -8,7 +8,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useLake } from "@/store/lake-context";
 import { HoneyLemonIcon } from "./sponsor-fab";
-import { resultView, nextPollDelay } from "@/lib/sponsor.mjs";
+import { nextPollDelay, pollOutcome, resultPageState } from "@/lib/sponsor.mjs";
+import { isNotFoundError } from "@/lib/api-error.mjs";
 
 export default function SponsorResultPage() {
   const { getPaymentStatus, theme } = useLake();
@@ -18,6 +19,8 @@ export default function SponsorResultPage() {
   const [payment, setPayment] = React.useState(null);
   const [exhausted, setExhausted] = React.useState(false);
   const [queryFailed, setQueryFailed] = React.useState(false);
+  // notFound：後端回 404（查無此交易），不必重查
+  const [notFound, setNotFound] = React.useState(false);
 
   React.useEffect(() => {
     if (!tradeNo) return undefined;
@@ -25,17 +28,19 @@ export default function SponsorResultPage() {
     let timer = null;
     const run = async (attempt) => {
       let next = null;
+      let notFoundNow = false;
       try {
         next = await getPaymentStatus(tradeNo);
         if (cancelled) return;
         setQueryFailed(false);
         setPayment(next);
-      } catch {
+      } catch (e) {
         if (cancelled) return;
-        setQueryFailed(true);
+        if (isNotFoundError(e)) { notFoundNow = true; setNotFound(true); }
+        else setQueryFailed(true);
       }
-      // 查到 paid／failed／查無即停；pending 或查詢失敗才重查
-      if (next && resultView(next.status) !== "pending") return;
+      // 查到 paid／failed／查無（404）即停；pending 或其他查詢失敗才重查
+      if (pollOutcome({ payment: next, notFound: notFoundNow }) === "stop") return;
       const delay = nextPollDelay(attempt);
       if (delay === null) { setExhausted(true); return; }
       timer = setTimeout(() => run(attempt + 1), delay);
@@ -44,7 +49,7 @@ export default function SponsorResultPage() {
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [tradeNo, getPaymentStatus]);
 
-  const view = !tradeNo ? "missing" : payment ? resultView(payment.status) : (exhausted ? "unknown" : "loading");
+  const { view, detail, showHome } = resultPageState({ tradeNo, payment, notFound, exhausted, queryFailed });
 
   return (
     <div className="max-w-[480px] mx-auto py-10 text-center theme-fade">
@@ -67,12 +72,9 @@ export default function SponsorResultPage() {
         <React.Fragment>
           <div className="ntc font-black text-[20px]">還在確認付款結果</div>
           <div className="ntc text-[13px] v-dim mt-2">
-            {queryFailed ? "暫時無法取得付款結果，" : "付款結果尚未回報，"}請稍後重新整理本頁確認。
+            {detail === "query-failed" ? "暫時無法取得付款結果，" : "付款結果尚未回報，"}請稍後重新整理本頁確認。
           </div>
         </React.Fragment>
-      )}
-      {view === "pending" && exhausted && (
-        <div className="ntc text-[13px] v-dim mt-2">付款結果尚未回報，請稍後重新整理本頁確認。</div>
       )}
       {(view === "failed" || view === "missing") && (
         <React.Fragment>
@@ -80,7 +82,7 @@ export default function SponsorResultPage() {
           <div className="ntc text-[13px] v-dim mt-2">這筆贊助沒有完成付款，沒有扣款。</div>
         </React.Fragment>
       )}
-      {(view === "paid" || view === "failed" || view === "missing" || exhausted) && (
+      {showHome && (
         <div className="mt-6">
           <Link href="/" className="btn btn-acc ntc inline-block">回首頁</Link>
         </div>

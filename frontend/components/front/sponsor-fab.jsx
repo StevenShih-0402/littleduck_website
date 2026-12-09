@@ -7,7 +7,7 @@ import React from "react";
 import { useLake } from "@/store/lake-context";
 import { PreviewBadge } from "@/components/feature-gate";
 import TurnstileWidget, { useTurnstileRequired } from "@/components/turnstile-widget";
-import { validateSponsorAmount } from "@/lib/sponsor.mjs";
+import { validateSponsorAmount, isBfcacheRestore } from "@/lib/sponsor.mjs";
 
 /** @param {{ size?: number }} props size 省略時為 26 */
 export function HoneyLemonIcon({ size }) {
@@ -39,6 +39,20 @@ export default function SponsorFab({ preview }) {
   const tsBlocked = tsRequired && !tsToken;
   const finalAmt = custom !== "" ? Number(custom) || 0 : amount;
 
+  // 導向綠界後按瀏覽器上一頁，頁面可能由 bfcache 原樣還原（submitting 仍為 true、Turnstile token 已用掉）：
+  // 還原時重設送出中、錯誤與 Turnstile，讓訪客能重送或關閉；視窗開關（open）維持原樣（SDP-242）
+  React.useEffect(() => {
+    const onPageShow = (/** @type {PageTransitionEvent} */ event) => {
+      if (!isBfcacheRestore(event)) return;
+      setSubmitting(false);
+      setErr("");
+      setTsToken(null);
+      setTsReset(n => n + 1);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
   const confirm = async () => {
     if (submitting) return;
     const v = validateSponsorAmount(finalAmt);
@@ -46,7 +60,7 @@ export default function SponsorFab({ preview }) {
     setErr(""); setSubmitting(true);
     try {
       const res = await createPayment({ amount: finalAmt, message: msg, turnstileToken: tsToken });
-      // 以 DOM 屬性建立表單並 POST 到綠界（不拼 HTML 字串）；頁面即將離開，不重設送出中狀態
+      // 以 DOM 屬性建立表單並 POST 到綠界（不拼 HTML 字串）；頁面即將離開，不在此重設送出中狀態（bfcache 還原由 pageshow 處理）
       const form = document.createElement("form");
       form.method = "post";
       form.action = res.action_url;

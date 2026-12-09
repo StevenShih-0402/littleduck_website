@@ -1183,7 +1183,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "標題為空，或社群連結網址格式不正確",
+                        "description": "標題為空、社群連結網址格式不正確，或贊助檔位金額超出 10～20000",
                         "schema": {
                             "$ref": "#/definitions/response.Envelope"
                         }

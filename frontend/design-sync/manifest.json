@@ -88,6 +88,12 @@
           "issue": "SDP-190",
           "since": "2026-12-01",
           "note": "登入表單嵌入 TurnstileWidget（turnstile 啟用時顯示、取得 token 前停用登入按鈕），登入時以 X-Turnstile-Token 送出"
+        },
+        {
+          "target": "components/admin/admin-sponsor.jsx",
+          "issue": "SDP-242",
+          "since": "2026-12-09",
+          "note": "「本月贊助」改以台北時區當月計算（lib/sponsor.mjs 的 sponsorKpis）；儲存前檢查贊助檔位金額（validateSponsorTiers），金額輸入加 min／max／step"
         }
       ]
     },
@@ -203,6 +209,12 @@
           "issue": "SDP-190",
           "since": "2026-12-01",
           "note": "贊助視窗嵌入 TurnstileWidget（啟用時顯示、取得 token 前停用贊助按鈕、失敗後重設）"
+        },
+        {
+          "target": "components/front/sponsor-fab.jsx",
+          "issue": "SDP-242",
+          "since": "2026-12-09",
+          "note": "監聽 pageshow，從綠界按上一頁由 bfcache 還原時重設送出中狀態、錯誤訊息與 Turnstile token"
         }
       ]
     },

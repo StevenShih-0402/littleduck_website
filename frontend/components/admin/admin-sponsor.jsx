@@ -5,6 +5,7 @@
 
 import React from "react";
 import { useLake } from "@/store/lake-context";
+import { sponsorKpis, validateSponsorTiers } from "@/lib/sponsor.mjs";
 
 // KPI 卡片：定義在模組層，避免每次 render 都建立新的元件型別（react-hooks/static-components）
 const Kpi = ({ label, v, sub }) => (
@@ -31,8 +32,10 @@ const DonationStatus = ({ st }) => {
 export default function AdminSponsor() {
   const { db, updateSettings } = useLake();
   const allDons = db.donations || [];
-  // SDP-104：KPI 只計已付款；舊資料沒有 status 欄位時視為 paid
-  const dons = allDons.filter(x => (x.status || "paid") === "paid");
+  // SDP-104：KPI 只計已付款；舊資料沒有 status 欄位時視為 paid（SDP-242：本月以台北時區當月計，邏輯在 sponsorKpis）
+  // lazy 初始值：頁面載入時取一次現在時間，避免 render 期間呼叫 new Date()
+  const [now] = React.useState(() => new Date());
+  const kpis = sponsorKpis(allDons, now);
   // 贊助視窗設定以本機表單狀態編輯，按「儲存設定」才 PUT /settings
   const [sp, setSp] = React.useState((db.settings && db.settings.sponsor) || { title: "", subtitle: "", tiers: [] });
   // settings 重新載入後同步表單：在 render 期間比對前一次的值，取代「effect 內 setState」
@@ -50,6 +53,9 @@ export default function AdminSponsor() {
 
   const save = async () => {
     if (saving) return;
+    // 送出前先擋超出範圍的檔位金額（後端也會檢查，訊息相同）
+    const check = validateSponsorTiers(sp.tiers);
+    if (check.ok === false) { setErr(check.message); return; }
     setErr(""); setSaving(true);
     try {
       await updateSettings({ ...db.settings, sponsor: sp });
@@ -62,19 +68,14 @@ export default function AdminSponsor() {
     }
   };
 
-  const total = dons.reduce((s, x) => s + (x.amt || 0), 0);
-  const month = dons.filter(x => (x.date || "").startsWith("2026 / 07"));
-  const monthTotal = month.reduce((s, x) => s + (x.amt || 0), 0);
-  const avg = dons.length ? Math.round(total / dons.length) : 0;
-
   return (
     <div className="space-y-5">
       <div className="ntc font-black text-[16px]">贊助管理</div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Kpi label="累計贊助" v={"NT$ " + total.toLocaleString()} sub={dons.length + " 筆"} />
-        <Kpi label="本月贊助" v={"NT$ " + monthTotal.toLocaleString()} sub={month.length + " 筆 · 7 月"} />
-        <Kpi label="平均金額" v={"NT$ " + avg} sub="avg / donation" />
-        <Kpi label="最近一筆" v={dons[0] ? "NT$ " + dons[0].amt : "—"} sub={dons[0] ? dons[0].date : "尚無贊助"} />
+        <Kpi label="累計贊助" v={"NT$ " + kpis.total.toLocaleString()} sub={kpis.count + " 筆"} />
+        <Kpi label="本月贊助" v={"NT$ " + kpis.monthTotal.toLocaleString()} sub={kpis.monthCount + " 筆 · " + kpis.monthLabel} />
+        <Kpi label="平均金額" v={"NT$ " + kpis.avg} sub="avg / donation" />
+        <Kpi label="最近一筆" v={kpis.latest ? "NT$ " + kpis.latest.amt : "—"} sub={kpis.latest ? kpis.latest.date : "尚無贊助"} />
       </div>
 
       <div className="grid grid-cols-12 gap-5">
@@ -94,7 +95,7 @@ export default function AdminSponsor() {
             <div className="space-y-2">
               {sp.tiers.map((t, i) => (
                 <div key={i} className="grid grid-cols-[90px_1fr] gap-2">
-                  <input type="number" className="a-inp mono text-[12px]" value={t.amt}
+                  <input type="number" min="10" max="20000" step="1" className="a-inp mono text-[12px]" value={t.amt}
                     onChange={e => setTier(i, "amt", Number(e.target.value) || 0)} />
                   <input className="a-inp ntc" value={t.label} placeholder="例：Claude 訂閱費"
                     onChange={e => setTier(i, "label", e.target.value)} />

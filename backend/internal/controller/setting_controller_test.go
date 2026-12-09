@@ -99,3 +99,29 @@ func TestSettingUpdate_EmptyTitleReturns400(t *testing.T) {
 		t.Errorf("status = %d, want 400", rec.Code)
 	}
 }
+
+func TestSettingUpdate_SponsorTierErrorReturns400(t *testing.T) {
+	// Arrange
+	msg := "第 3 個金額按鈕：金額需為 10～20000 元的整數"
+	svc := &mockSettingService{updateErr: apperror.BadRequest(msg)}
+	r := newSettingRouter(svc)
+
+	// Act
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/settings", bytes.NewBufferString(`{"title":"t","sponsor":{"tiers":[{"amt":20001}]}}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(rec, req)
+
+	// Assert
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+	var body struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	if body.Code != "BAD_REQUEST" || body.Message != msg {
+		t.Errorf("body = %+v", body)
+	}
+}

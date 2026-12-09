@@ -5,6 +5,7 @@ package service
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"littleduck-backend/internal/model"
@@ -16,7 +17,7 @@ import (
 type SettingService interface {
 	// Get 讀取目前設定
 	Get() (*model.SiteSetting, error)
-	// Update 更新設定（基本驗證：標題不可為空）
+	// Update 更新設定（基本驗證：標題不可為空、社群連結網址格式、贊助檔位金額需為 10～20000 元）
 	Update(in model.SiteSetting) (*model.SiteSetting, error)
 }
 
@@ -50,6 +51,11 @@ func (s *settingService) Update(in model.SiteSetting) (*model.SiteSetting, error
 	for _, link := range in.Social {
 		if !isValidSocialURL(link.URL) {
 			return nil, apperror.BadRequest("社群連結網址格式不正確")
+		}
+	}
+	for i, tier := range in.Sponsor.Tiers {
+		if tier.Amt < PaymentAmountMin || tier.Amt > PaymentAmountMax {
+			return nil, apperror.BadRequest(fmt.Sprintf("第 %d 個金額按鈕：金額需為 %d～%d 元的整數", i+1, PaymentAmountMin, PaymentAmountMax))
 		}
 	}
 	if err := s.repo.Save(&in); err != nil {

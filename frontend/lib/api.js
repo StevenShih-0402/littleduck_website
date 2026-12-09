@@ -3,6 +3,7 @@
 
 import { resolveApiBaseUrl } from "./runtime-config.mjs";
 import { isSessionExpired } from "./auth-expiry.mjs";
+import { ApiError } from "./api-error.mjs";
 
 // base URL 每次請求才決定：執行期 /runtime-config.js 注入值 → 建置期 NEXT_PUBLIC_API_BASE_URL → 本機 8080 埠
 function getBaseUrl() {
@@ -32,7 +33,7 @@ export function clearToken() {
 let onUnauthorized = null;
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 
-// 核心 fetch：附帶 token、JSON headers、可選的額外標頭（如 Turnstile token）、解析 envelope、錯誤丟 Error、401 清 token 並通知
+// 核心 fetch：附帶 token、JSON headers、可選的額外標頭（如 Turnstile token）、解析 envelope、錯誤丟 ApiError（帶 status、code）、401 清 token 並通知
 async function request(method, path, body, extraHeaders) {
   const headers = { "Accept": "application/json", ...(extraHeaders || {}) };
   const token = getToken();
@@ -59,7 +60,7 @@ async function request(method, path, body, extraHeaders) {
 
   if (!res.ok) {
     const message = (envelope && envelope.message) || ("請求失敗（" + res.status + "）");
-    throw new Error(message);
+    throw new ApiError(message, res.status, (envelope && envelope.code) || null);
   }
   // 讀取 envelope 的 data 欄位
   return envelope ? envelope.data : null;
