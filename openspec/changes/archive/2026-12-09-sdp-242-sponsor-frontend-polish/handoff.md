@@ -13,11 +13,11 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 中檢查
-- **下一步**：風險審批
+- **階段**：archived <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 歸檔
+- **下一步**：合併
 - **暫停原因**：無
-- **更新**：主對話 — 2026-12-09
+- **更新**：integrator — 2026-12-09
 
 ## 維運紀錄
 
@@ -113,3 +113,10 @@
 - 附進 PR 的 review.md 備註：0 條
 - 風險：無新增
 - **收尾 HEAD**：`a75e00f2846795d1bead9e1ec794b801c72067ee`
+
+## integrator（Teshima）— 歸檔
+
+- 歸檔路徑：`openspec/changes/archive/2026-12-09-sdp-242-sponsor-frontend-polish/`
+- 同步主規格：payment-integration（+1 / ~2）、site-settings-api（+1）
+- `openspec validate --specs`：34 passed, 0 failed
+- 階段改為 `archived`，下一步合併。
