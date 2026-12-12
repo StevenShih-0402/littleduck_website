@@ -13,10 +13,10 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：integrating <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：2.4 完成條件總檢查（[BE] 全部完成）
-- **下一步**：Teshima 檢查
-- **更新**：Yasumi — 2026-12-12
+- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 檢查
+- **下一步**：PR 前審查
+- **更新**：Teshima — 2026-12-12
 
 ## 維運紀錄
 
@@ -63,3 +63,19 @@
 - **未完成**：無。無 Go 變更，未跑 `go test`／`gofmt`；無 API 與 schema 變更，`openapi.yaml` 維持 `paths: {}`。
 - **風險**：命中 `.woodpecker/**`、`deploy/**`，高風險。
 - **退回**：無。
+
+## integrator（Teshima）— 檢查通過
+
+- 無 backend/、frontend/ 變更，go／npm 檢查不適用。實際執行：
+  - 1.1：舊 username／deploy_ssh_key grep 無輸出；四份 CD 各 2 處 website-deploy／website_deploy_ssh_key；`woodpecker-cli v3.20.1 lint .woodpecker/` 全部 valid。
+  - 1.2：`littleduck-hetzner` 在變更目錄外無殘留；toml 四筆皆為 `littleduck-host-website`。
+  - 1.3：YAML logging 斷言通過，diff 只有 log 設定與註解。
+  - 2.1–2.4：各 grep 驗證皆符合預期；`sh -n db-backup.sh` 成功；shell／conf 只改註解；`git diff --name-only origin/main` 僅任務列出的檔案與本變更目錄。
+  - `openspec validate sdp-251-website-deploy-account --strict` 通過；`openspec validate --specs` 34 passed。
+  - 工作樹乾淨，分支與 origin 一致；無越界 commit；proposal 只有「提案」commit。
+- 2.2 驗證剩第 2 節登入測試一行的 `-i <私鑰檔>`：佔位符、非實際金鑰路徑，判定可接受。
+- 變異測試：不適用（design.md 目標為「無」；CLAUDE.md 亦未設定）。
+- 執行驗證：通用觀察點未執行——本次無執行期程式碼變更，design.md 明確說明本機看不到差異；記為略過。無截圖觀察點。本次專屬：無（由維運任務 3.4–3.8 於合併後確認）。
+- 規格免同步聲明：無（無 spec-sync.yaml）。
+- 待維運：3.1–3.3 [OPS:pre]；3.4–3.8 [OPS:post]。
+- 風險：命中 `.woodpecker/**`、`deploy/**`，高風險；合併前 3.1–3.3 必須完成。
