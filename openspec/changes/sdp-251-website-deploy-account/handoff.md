@@ -14,9 +14,10 @@
   合併隊列失敗不改階段，停下交給 user。 -->
 
 - **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：integrator 檢查
-- **下一步**：PR 前審查
-- **更新**：Teshima — 2026-12-12
+- **最後完成**：PR 前審查
+- **下一步**：Teshima 收尾
+- **暫停原因**：無
+- **更新**：主對話 — 2026-12-12
 
 ## 維運紀錄
 
