@@ -14,7 +14,7 @@
 - [x] 1.2 [BE] `ops/host-ops.toml` 四筆主機（`api-production`、`api-staging`、`web-production`、`web-staging`）的 `ssh = "littleduck-hetzner"` 改成 `ssh = "littleduck-host-website"`；檔頭註解「共用同一個 ssh 別名」後可補一句「別名以 `website-deploy` 登入（SDP-251）」。其他欄位不動。`ops/host-ops.example.toml` 不改。
 
   驗證：`git grep -n littleduck-hetzner -- ':!openspec/changes/archive' ':!openspec/changes/sdp-215-security-cleanup'` 沒有輸出；`grep -c 'ssh = "littleduck-host-website"' ops/host-ops.toml` 為 `4`；`python3 -c 'import tomllib;d=tomllib.load(open("ops/host-ops.toml","rb"));assert {h["ssh"] for h in d["hosts"].values()}=={"littleduck-host-website"}'` 成功。
-- [ ] 1.3 [BE] `deploy/woodpecker/docker-compose.yml` 加上 log 輪替：在 `name:` 之後新增與 `backend/docker-compose.prod.yml` 相同的錨點 `x-logging: &default-logging`（`driver: json-file`、`options: max-size: "10m"`、`max-file: "3"`），`woodpecker-server`、`woodpecker-agent` 各加 `logging: *default-logging`；檔頭註解補一行說明 log 輪替與 SDP-211 一致、修改後要手動套用到 `/opt/woodpecker`（見 runbook 第 1 節）。
+- [x] 1.3 [BE] `deploy/woodpecker/docker-compose.yml` 加上 log 輪替：在 `name:` 之後新增與 `backend/docker-compose.prod.yml` 相同的錨點 `x-logging: &default-logging`（`driver: json-file`、`options: max-size: "10m"`、`max-file: "3"`），`woodpecker-server`、`woodpecker-agent` 各加 `logging: *default-logging`；檔頭註解補一行說明 log 輪替與 SDP-211 一致、修改後要手動套用到 `/opt/woodpecker`（見 runbook 第 1 節）。
 
   驗證：`python3 -c 'import yaml;d=yaml.safe_load(open("deploy/woodpecker/docker-compose.yml"));exp={"driver":"json-file","options":{"max-size":"10m","max-file":"3"}};assert all(d["services"][s]["logging"]==exp for s in ("woodpecker-server","woodpecker-agent"))'` 成功；`git diff -- deploy/woodpecker/docker-compose.yml` 除了 log 設定與註解沒有其他變動。
 

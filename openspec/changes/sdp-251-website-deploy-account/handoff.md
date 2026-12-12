@@ -14,8 +14,8 @@
   合併隊列失敗不改階段，停下交給 user。 -->
 
 - **階段**：backend <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：1.2 host-ops.toml 改別名
-- **下一步**：1.3 woodpecker log 輪替
+- **最後完成**：1.3 woodpecker log 輪替
+- **下一步**：2.1 docs/cicd.md
 - **暫停原因**：無
 - **更新**：Yasumi — 2026-12-12
 

@@ -6,8 +6,15 @@
 #   - 同目錄放好 .env（範本為 .env.example）
 # server 不對外開埠，只在 mygo-edge 上以 container_name 供 Nginx 連線；agent 只在本 project 的
 # default 網路上以 gRPC（9000 埠）連 server，不加入 mygo-edge。
+# log 輪替（json-file、10m x 3）與 SDP-211 的 backend/docker-compose.prod.yml 一致；修改後要手動套用到 /opt/woodpecker（見 runbook 第 1 節）。
 
 name: littleduck-woodpecker
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   woodpecker-server:
@@ -15,6 +22,7 @@ services:
     # Nginx 以 container_name 解析 upstream，名稱不可與 mygo 的容器重複
     container_name: littleduck-woodpecker-server
     restart: unless-stopped
+    logging: *default-logging
     env_file: .env
     environment:
       # 未在 .env 設定 WOODPECKER_OPEN 時一律關閉註冊，只允許 WOODPECKER_ADMIN 列出的帳號登入
@@ -35,6 +43,7 @@ services:
     image: woodpeckerci/woodpecker-agent:v3.20.1@sha256:a7d7299a13add0b3936fa0ac9ed23507fe283a7fc7d9596c4289d7e8206541eb
     container_name: littleduck-woodpecker-agent
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       - woodpecker-server
     environment:
