@@ -1,0 +1,6 @@
+openapi: 3.0.3
+info:
+  title: littleduck_website API — sdp-251-website-deploy-account
+  version: 0.0.0
+  description: 本次無 API 變動。變更範圍是 Woodpecker CD 改用 website-deploy 帳號與 website_deploy_ssh_key、ops/host-ops.toml 的 ssh 別名改為 littleduck-host-website、Woodpecker compose 加上 log 輪替，以及 docs/cicd.md、docs/deployment-runbook.md 的說明。
+paths: {}
