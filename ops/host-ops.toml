@@ -1,5 +1,5 @@
 # ops/host-ops.toml — littleduck_website 的正式環境主機設定（Nana，host-ops）
-# 一台 Hetzner 主機上有四個部署目錄，各登記成一筆、共用同一個 ssh 別名；路徑依 docs/deployment-runbook.md
+# 一台 Hetzner 主機上有四個部署目錄，各登記成一筆、共用同一個 ssh 別名；路徑依 docs/deployment-runbook.md（別名以 website-deploy 登入，SDP-251）
 
 enabled = true
 project = "littleduck"
@@ -7,7 +7,7 @@ approval_ttl_minutes = 30
 
 [hosts.api-production]
 enabled = true
-ssh = "littleduck-hetzner"
+ssh = "littleduck-host-website"
 app_dir = "/opt/littleduck-api"
 compose_file = "docker-compose.prod.yml"
 compose_env = { LITTLEDUCK_API_IMAGE = "image.txt" }   # 映像由 CD 寫在 app_dir/image.txt
@@ -26,7 +26,7 @@ deny_paths = ["/opt/littleduck-api/.env", "/etc/shadow", "~/.ssh", "~/.docker/co
 
 [hosts.api-staging]
 enabled = true
-ssh = "littleduck-hetzner"
+ssh = "littleduck-host-website"
 app_dir = "/opt/littleduck-api-staging"
 compose_file = "docker-compose.staging.yml"
 compose_env = { LITTLEDUCK_API_IMAGE = "image.txt" }   # 映像由 CD 寫在 app_dir/image.txt
@@ -40,7 +40,7 @@ deny_paths = ["/opt/littleduck-api-staging/.env", "/etc/shadow", "~/.ssh", "~/.d
 
 [hosts.web-production]
 enabled = true
-ssh = "littleduck-hetzner"
+ssh = "littleduck-host-website"
 app_dir = "/opt/littleduck-web"
 compose_file = "docker-compose.prod.yml"
 compose_env = { LITTLEDUCK_WEB_IMAGE = "image.txt" }   # 映像由 CD 寫在 app_dir/image.txt
@@ -53,7 +53,7 @@ deny_paths = ["/opt/littleduck-web/.env", "/etc/shadow", "~/.ssh", "~/.docker/co
 
 [hosts.web-staging]
 enabled = true
-ssh = "littleduck-hetzner"
+ssh = "littleduck-host-website"
 app_dir = "/opt/littleduck-web-staging"
 compose_file = "docker-compose.staging.yml"
 compose_env = { LITTLEDUCK_WEB_IMAGE = "image.txt" }   # 映像由 CD 寫在 app_dir/image.txt
