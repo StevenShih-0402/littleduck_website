@@ -13,9 +13,9 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：PR 前審查
-- **下一步**：Teshima 收尾
+- **階段**：pr-checking <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：integrator 收尾（開 PR）
+- **下一步**：PR 中檢查
 - **暫停原因**：無
 - **更新**：主對話 — 2026-12-12
 
@@ -115,3 +115,14 @@
 - **待維運**：2.2 [OPS:post]（合併後）。
 - **規格免同步聲明**：無。
 - **風險**：整體高風險，合併前需 user 回覆「合併」；CI 結果仍待重新推送後的 pipeline 確認。
+
+---
+
+## integrator（Teshima）— 收尾（CI 退回第 1 次修正後，第 2 次）
+
+- 重切前 SHA `OLD`：`2e127b4b37438d3a620078ffd8be573d2b368af9`；重切起點 `FROM`：`43ac2f36cbbdcf10d9662f672f9b3a4e01990a6c`（上次收尾 HEAD，之前的 commit SHA 不變）。
+- 重切後 commit：`bcfada1` fix(deps) 升級 x/net 並釘選 Go 1.26.12 映像；`bf09209` docs(openspec) 記錄 CI 退回修正與 PR 前審查第 2 輪。
+- tree 比對：`git diff OLD HEAD` 為空。已以 `--force-with-lease=<branch>:OLD` 推送。
+- PR：https://github.com/StevenShih-0402/littleduck_website/pull/51（內文已補 CI 修正與高風險說明；PR 備註 2 條沿用）。
+- 風險：高（命中 `.woodpecker/**`、`**/Dockerfile`），合併前需 user 回覆「合併」；CI 待重新推送後的 pipeline 確認；`[OPS:post]` 2.2 合併後執行。
+- **收尾 HEAD**：`bf0920984cca55deac2e26fd509b2ffbdc6920d9`
