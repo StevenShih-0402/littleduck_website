@@ -133,6 +133,10 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
    ```bash
    ssh -i ~/.ssh/ci_deploy -o IdentitiesOnly=yes deploy@<主機> 'echo ok'
    ```
+   SDP-249 起 website 改用 `website-deploy` 帳號，私鑰存成 `website_deploy_ssh_key`（事件與 plugin 限定同 `deploy_ssh_key`）。過渡期兩者並存，切換與刪除由 SDP-251、SDP-253 接手。新增 secret 前先在本機確認新私鑰能登入（預期印出 `ok`）：
+   ```bash
+   ssh -i <私鑰檔> -o IdentitiesOnly=yes website-deploy@<主機> 'echo ok'
+   ```
 3. **GHCR 讀取權限**：主機的 `docker compose pull` 要能讀 GHCR。mygo 已用 `deploy` 帳號執行過 `docker login ghcr.io`，同一個 GitHub 帳號的 package 可以共用。若 package 是 private，確認那把 PAT 有 `read:packages`。
 4. **憑證**：兩個主機名各一張：
    ```bash
@@ -231,7 +235,7 @@ api、db 的 log 使用 `json-file`，`max-size: 10m`、`max-file: 3`（每個�
       woodpecker-cli repo secret ls --repository StevenShih-0402/littleduck_website
       woodpecker-cli repo secret rm --repository StevenShih-0402/littleduck_website --name <舊 secret 名稱>
       ```
-      目前流水線用到的 secret 只有這 10 個，其他的都可以刪：`ghcr_username`、`ghcr_token`、`hetzner_host`、`deploy_ssh_key`、`api_host`、`api_staging_host`、`frontend_host`、`frontend_staging_host`、`staging_basic_auth`、`staging_gate_token`。刪完後執行 `git grep -n from_secret -- .woodpecker/`，確認沒有任何 workflow 引用已刪除的名稱。
+      目前流水線用到的 secret 只有這些，其他的都可以刪：`ghcr_username`、`ghcr_token`、`hetzner_host`、`deploy_ssh_key`、`website_deploy_ssh_key`、`api_host`、`api_staging_host`、`frontend_host`、`frontend_staging_host`、`staging_basic_auth`、`staging_gate_token`。過渡期兩把部署金鑰並存，`deploy_ssh_key` 等 SDP-253 再刪，不要在這一步刪除。刪完後執行 `git grep -n from_secret -- .woodpecker/`，確認沒有任何 workflow 引用已刪除的名稱。
 
 ### 容器加固與 log（SDP-211）
 

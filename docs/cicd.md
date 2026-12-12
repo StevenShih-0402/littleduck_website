@@ -268,13 +268,14 @@ Hetzner 主機的 80／443 由 mygo_v2_anon 的 Nginx 佔用。本 repo 的站�
 
 ## Secret 清單
 
-在 Woodpecker 的 repo 設定 → Secrets 建立，或用 `woodpecker-cli repo secret add`。**不要**開放 `pull_request` 事件，這樣 PR 建置拿不到。事件依實際用途收窄：Production 的 host 只給 `deployment`，Staging 的 host 只給 `push`。`hetzner_host`、`deploy_ssh_key` 另限定在 `appleboy/drone-scp`、`appleboy/drone-ssh` 兩個 plugin，`commands` 步驟讀不到。
+在 Woodpecker 的 repo 設定 → Secrets 建立，或用 `woodpecker-cli repo secret add`。**不要**開放 `pull_request` 事件，這樣 PR 建置拿不到。事件依實際用途收窄：Production 的 host 只給 `deployment`，Staging 的 host 只給 `push`。`hetzner_host`、`deploy_ssh_key`、`website_deploy_ssh_key` 另限定在 `appleboy/drone-scp`、`appleboy/drone-ssh` 兩個 plugin，`commands` 步驟讀不到。
 
 | secret | 用途 | 值 | 事件 | 限定映像 |
 |--------|------|----|------|----------|
 | `ghcr_username`、`ghcr_token` | 推送 GHCR | GitHub 帳號與具 `write:packages` 的 PAT（建議另發一把給 Woodpecker） | push | — |
 | `hetzner_host` | Hetzner 主機 IP | 主機 IP，不寫進 repo | push、deployment | `appleboy/drone-scp`、`appleboy/drone-ssh` |
-| `deploy_ssh_key` | `deploy` 帳號的 `ci_deploy` 私鑰 | runbook 第 2 節產生的私鑰內容 | push、deployment | `appleboy/drone-scp`、`appleboy/drone-ssh` |
+| `deploy_ssh_key` | `deploy` 帳號的 `ci_deploy` 私鑰（過渡期保留，SDP-251 改用新 secret 後由 SDP-253 刪除） | runbook 第 2 節產生的私鑰內容 | push、deployment | `appleboy/drone-scp`、`appleboy/drone-ssh` |
+| `website_deploy_ssh_key` | `website-deploy` 帳號的私鑰（SDP-249 拆分的 website 部署帳號） | user 產生的私鑰內容，放在 repo 外的 `services.env`，由 service-ops 以 `stdin_secret` 寫入 | push、deployment | `appleboy/drone-scp`、`appleboy/drone-ssh` |
 | `api_host` | 後端 Production 網域 | `api.stevenshih-littleduck.com` | deployment | — |
 | `api_staging_host` | 後端 Staging 網域 | `api.staging.stevenshih-littleduck.com` | push | — |
 | `frontend_host` | 前端 Production 網域 | `stevenshih-littleduck.com` | deployment | — |
@@ -282,15 +283,23 @@ Hetzner 主機的 80／443 由 mygo_v2_anon 的 Nginx 佔用。本 repo 的站�
 | `staging_basic_auth` | Staging 冒煙用的 Basic Auth 帳密（`cd-backend-staging`、`cd-frontend-staging` 的 smoke） | `帳號:密碼` 明文，與主機帳密檔一致 | push | — |
 | `staging_gate_token` | 前端 Staging 通行 cookie `ld_staging_gate` 的值（`cd-frontend-staging` 的 bundle） | `openssl rand -hex 32` 的輸出 | push | — |
 
-共 10 個。建立範例（`WOODPECKER_SERVER`、`WOODPECKER_TOKEN` 的設定見 runbook 第 1 節）：
+共 11 個（過渡期；SDP-253 後回到 10 個）。
+
+**過渡期（SDP-252）**：`deploy_ssh_key` 與 `website_deploy_ssh_key` 並存，流水線目前仍引用 `deploy_ssh_key`。SDP-251 把 `.woodpecker/cd-*.yaml` 改為 `from_secret: website_deploy_ssh_key`、`username: website-deploy`；SDP-253 刪除 `deploy_ssh_key`。輪替部署金鑰時先新增、切換、部署成功後才刪舊的，不就地覆寫。
+
+建立範例（`WOODPECKER_SERVER`、`WOODPECKER_TOKEN` 的設定見 runbook 第 1 節）：
 
 ```bash
 R=StevenShih-0402/littleduck_website
 woodpecker-cli repo secret add --repository $R --name api_staging_host --value api.staging.stevenshih-littleduck.com --event push
 woodpecker-cli repo secret add --repository $R --name deploy_ssh_key --value @"$HOME/.ssh/ci_deploy" \
   --event push --event deployment --image appleboy/drone-scp --image appleboy/drone-ssh
+woodpecker-cli repo secret add --repository $R --name website_deploy_ssh_key --value @<私鑰檔> \
+  --event push --event deployment --image appleboy/drone-scp --image appleboy/drone-ssh
 woodpecker-cli repo secret ls --repository $R
 ```
+
+經 `/ops` 由 Pokota 執行時，私鑰改用 `stdin_secret` 傳入，不落在命令列，見 `docs/ops-agents.md`。
 
 `--value @<檔案>` 從檔案讀值，密碼類的值也用這個方式，避免留在 shell 歷史。
 
