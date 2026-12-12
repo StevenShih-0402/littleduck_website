@@ -1,0 +1,6 @@
+openapi: 3.0.3
+info:
+  title: littleduck_website API — sdp-252-website-deploy-key
+  version: 0.0.0
+  description: 本次無 API 變動。變更範圍只有 Woodpecker 新增 secret website_deploy_ssh_key（維運任務）與 docs/cicd.md、docs/deployment-runbook.md 的說明。
+paths: {}

@@ -25,7 +25,7 @@ steps:
       - sh deploy/ci/check-image-digests.sh
 
   - name: gofmt
-    image: golang:1.26-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
+    image: golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd
     commands:
       - cd backend
       - unformatted=$$(gofmt -l .)
@@ -33,7 +33,7 @@ steps:
 
   # go-vet、go-test、gosec 共用 workspace 內的模組快取（同一個 workflow 的步驟共用 workspace）
   - name: go-vet
-    image: golang:1.26-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
+    image: golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd
     environment:
       GOFLAGS: -modcacherw
     commands:
@@ -47,7 +47,7 @@ steps:
       - for i in $$(seq 1 30); do pg_isready -h postgres -U littleduck && exit 0; sleep 1; done; echo "PostgreSQL 30 秒內未就緒"; exit 1
 
   - name: go-test
-    image: golang:1.26-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
+    image: golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd
     environment:
       CGO_ENABLED: "0"
       GOFLAGS: -modcacherw
@@ -73,7 +73,7 @@ steps:
 
   # 只回報程式實際呼叫得到的已知弱點；有任何一筆即失敗（標準庫弱點以升級 golang 映像 digest 處理）
   - name: govulncheck
-    image: golang:1.26-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
+    image: golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd
     environment:
       GOFLAGS: -modcacherw
     commands:
