@@ -14,7 +14,7 @@
   合併隊列失敗不改階段，停下交給 user。 -->
 
 - **階段**：reviewing <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：維運（PR 前）
+- **最後完成**：PR 前審查
 - **下一步**：Teshima 收尾
 - **暫停原因**：無
 - **更新**：主對話 — 2026-12-12
@@ -69,3 +69,49 @@
 - **待維運**：2.1 [OPS:pre]、2.2 [OPS:post]。
 - **規格免同步聲明**：無。
 - **風險**：低（只改 docs）；新私鑰是否配得上主機公鑰無法由 Agent 驗證。
+
+## integrator（Teshima）— 收尾
+
+- 重切前 SHA（OLD）：`6803b1865fc1104f7552efadddb6ae0f2dc68647`
+- 重切起點（FROM）：`2cb6d4090c53b36198ce1b0df34035ac39146cde`
+- 重切後 commit：`65f9cca docs(ci): 新增 website_deploy_ssh_key 部署金鑰說明`、`43ac2f3 docs(openspec): 新增 SDP-252 變更提案、設計與交接紀錄`
+- tree 比對：`git diff OLD HEAD` 為空
+- PR：https://github.com/StevenShih-0402/littleduck_website/pull/51
+- 附進 PR 的 review.md 備註：2 條
+- 風險：無新增；tasks.md 檢查後只有 [OPS:pre] 2.1 行被勾選
+- **收尾 HEAD**：`43ac2f36cbbdcf10d9662f672f9b3a4e01990a6c`
+
+---
+
+## 主對話 — CI 退回（2026-12-12）
+
+- **退回**：退回後端（Yasumi），原因 CI 失敗，第 1 次
+- 失敗的 check：`ci/woodpecker/pr/ci-backend`（pipeline 135，https://ci.stevenshih-littleduck.com/repos/1/pipeline/135/1）的 `govulncheck` 步驟；`ci-frontend` 通過。
+- 原因（主對話本機以 govulncheck@v1.10.0 重現）：main 上既有的程式碼被新公布的弱點命中，與本 PR 的文件改動無關：
+  - `golang.org/x/net v0.62.0`（backend/go.mod 間接相依）：GO-2026-7052、GO-2026-7051，修正於 v0.64.0。
+  - CI 映像 `golang:1.26-alpine@sha256:ecb67f98…` 為 Go 1.26.11：GO-2026-7049、GO-2026-7037 等標準庫弱點修正於 1.26.12。
+- user 決定在本 PR 內修正（升級 x/net、Go 映像換成 1.26.12 並更新 digest 釘選）；寫入範圍經 user 同意暫時放寬為 `backend/、.woodpecker/、deploy/ci/`。變更會命中高風險樣式（`.woodpecker/**`、`**/Dockerfile`），整體風險改判為高。
+
+## 後端（Yasumi）— CI 退回第 1 次修正
+
+- `backend/go.mod`／`go.sum`：`golang.org/x/net` v0.62.0 → v0.64.0（`go get` + `go mod tidy`，連帶 crypto v0.60.0、mod v0.42.0、sync v0.25.0、sys v0.50.0、text v0.44.0、tools v0.52.0；皆間接相依，`go` 行未變）。
+- Go 映像：`golang:1.26-alpine` 以 `docker buildx imagetools inspect` 實取，現為 Go 1.26.12，digest `sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd`；已換掉 `.woodpecker/ci-backend.yaml`（4 處）與 `backend/Dockerfile`（1 處）。`deploy/ci/test-check-image-digests.sh` 只用假 digest 測試資料，無需改。舊 digest 已無殘留（archive 除外）。
+- 驗證（在 golang:1.26-alpine@sha256:d8fb4fff… 容器內，go1.26.12）：`go test ./...` 全 ok；`govulncheck@v1.10.0 ./...` No vulnerabilities found。本機：`gofmt -l .` 無輸出、`go vet ./...` 通過；`deploy/ci/test-check-image-digests.sh` ALL PASS；`deploy/ci/check-image-digests.sh` OK: 62。
+- openapi.yaml：無欄位變更。schema：無變更。
+- 風險：高（命中 `.woodpecker/**`、`**/Dockerfile`）。
+
+---
+
+## integrator（Teshima）— 檢查通過（CI 退回第 1 次修正後）
+
+- **風險等級：高**（命中高風險樣式 `.woodpecker/**`、`**/Dockerfile`；寫入範圍為 user 同意的暫時放寬，主 repo CLAUDE.md 已改回 `backend/`）。
+- **backend/**：`go test ./...` 全 ok；`gofmt -l .` 無輸出；`go vet ./...` 通過；govulncheck 在 `golang:1.26-alpine@sha256:d8fb4fff…`（go1.26.12）容器內執行 `go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...` → No vulnerabilities found（本機 go1.26.0 較舊，以此為準）。無 migration／schema 變更。
+- **deploy/ci**：`test-check-image-digests.sh` ALL PASS；`check-image-digests.sh` OK: 62。
+- **frontend/**：`npm ci`、`test:design`（70 pass）、`lint`（0 errors, 9 既有 warnings）、`typecheck`、`build`、`npm audit --audit-level=high` 皆通過。
+- **規格**：`openspec validate sdp-252-website-deploy-key --strict` 有效；`openspec validate --specs` 34 passed。
+- **執行驗證（通用）**：後端以新 Dockerfile 映像 build 成功；health `{"status":"ok","database":"up"}`、`/api/v1/articles` 200、`/blog/a1` 200；已停止並清除。本次專屬：無。截圖觀察點：無。
+- **變異測試**：不適用（本次無關鍵模組）。
+- **tasks 核對**：除 `[OPS:post]` 2.2 外皆勾選；worktree 乾淨、與 origin 一致；`proposal.md` 未被開發 Agent 修改。
+- **待維運**：2.2 [OPS:post]（合併後）。
+- **規格免同步聲明**：無。
+- **風險**：整體高風險，合併前需 user 回覆「合併」；CI 結果仍待重新推送後的 pipeline 確認。
