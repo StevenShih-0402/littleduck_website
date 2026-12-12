@@ -27,7 +27,7 @@
   - 「Nginx 站台」一節 `install-sites.sh` 的說明：「所以 `deploy` 不需要讀主機 `/etc/letsencrypt/live`」改成 `website-deploy`。
 
   驗證：`grep -n '流水線目前仍引用' docs/cicd.md` 沒有輸出；`grep -n 'username: website-deploy' docs/cicd.md` 有輸出；`grep -n 'website-deploy. 不需要讀' docs/cicd.md` 有輸出；`grep -nE 'BEGIN [A-Z ]*PRIVATE KEY' docs/cicd.md` 沒有輸出。
-- [ ] 2.2 [BE] 更新 `docs/deployment-runbook.md`：
+- [x] 2.2 [BE] 更新 `docs/deployment-runbook.md`：
   - 第 1 節「**風險**」段：「`hetzner_host`、`deploy_ssh_key` 限定在 scp／ssh plugin」改成 `hetzner_host`、`website_deploy_ssh_key`（SDP-252 review 的 PR 備註）。
   - 第 1 節第 9 步「驗證」之後或「版本」之前，新增一段「**log**」：server 與 agent 使用 `json-file`、`10m` × `3`（SDP-251，與 SDP-211 一致）；修改 `deploy/woodpecker/docker-compose.yml` 後要把檔案複製到 `/opt/woodpecker` 再 `docker compose up -d`，重建 agent 會中斷執行中的 pipeline，要在沒有 pipeline 執行時做；以 `docker inspect --format '{{.HostConfig.LogConfig.Type}} {{.HostConfig.LogConfig.Config}}' littleduck-woodpecker-server littleduck-woodpecker-agent` 確認。
   - 第 0 節前置條件表：「主機」一列的「`deploy` 帳號（只能操作 docker、無 sudo）」改成 website 專用的 `website-deploy` 帳號（SDP-249 拆分，在 `docker` 群組、無 sudo）；「mygo 的 Nginx 要唯讀掛載秘密目錄」一列的「`/opt/edge-sites` 是 `deploy` 可寫」改成 `website-deploy`。
@@ -49,7 +49,7 @@
   - 不改 `docs/ops-agents.md`（ops kit 的通用說明，`User deploy` 在 `prod-app` 範例裡，第 274 行是通用建議）。
 
   驗證：`grep -nE 'deploy@' docs/db-backup-runbook.md docs/disk-maintenance-runbook.md | grep -v 'website-deploy@'` 沒有輸出；`grep -nP '(?<![\w-])deploy\x60?\s?(帳號|身分|不|可寫|沒有|被|讀)' docs/db-backup-runbook.md docs/disk-maintenance-runbook.md deploy/backup/db-backup.sh deploy/maintenance/journald-littleduck.conf | grep -v SDP-253` 沒有輸出；`sh -n deploy/backup/db-backup.sh` 成功；`git diff -U0 -- deploy/backup/db-backup.sh deploy/maintenance/journald-littleduck.conf | grep '^[-+][^-+]' | grep -v '^[-+]#'` 沒有輸出（只改註解）。
-- [ ] 2.4 [BE] 完成條件總檢查（不改檔）：
+- [x] 2.4 [BE] 完成條件總檢查（不改檔）：
   - `git grep -nE 'username: deploy$|littleduck-hetzner' -- ':!openspec/changes/archive' ':!openspec/changes/sdp-215-security-cleanup'` 沒有輸出；
   - `grep -rnE 'deploy@|chown (-R )?deploy:|/home/deploy/' docs deploy | grep -v 'website-deploy@'` 沒有輸出；
   - `grep -rnP '(?<![\w-])deploy\x60?\s?(帳號|身分|不|可寫|沒有|被|讀)' docs deploy --exclude=ops-agents.md | grep -v SDP-253` 沒有輸出（剩下的 `deploy` 帳號字樣都是 `deploy_ssh_key`、crontab 搬移等過渡期說明，都標了 SDP-253）；

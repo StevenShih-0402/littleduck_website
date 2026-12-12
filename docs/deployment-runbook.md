@@ -24,9 +24,9 @@
 
 | 項目 | 說明 |
 |------|------|
-| 主機 | mygo_v2_anon 使用的 Hetzner Cloud CX23。已有 Docker、`deploy` 帳號（只能操作 docker、無 sudo）、外部網路 `mygo-edge` 與 certbot，建置方式見 mygo_v2_anon 的 `docs/deployment-runbook.md` 第 2 節 |
+| 主機 | mygo_v2_anon 使用的 Hetzner Cloud CX23。已有 Docker、website 專用的 `website-deploy` 帳號（SDP-249 拆分，在 `docker` 群組、無 sudo）、外部網路 `mygo-edge` 與 certbot，建置方式見 mygo_v2_anon 的 `docs/deployment-runbook.md` 第 2 節 |
 | mygo 的 Nginx 要能載入外部站台 | mygo_v2_anon 的 Nginx 必須把主機 `/opt/edge-sites` 掛到容器 `/etc/nginx/edge-sites`，並在 http 區塊 `include /etc/nginx/edge-sites/*.conf;`。**這是 mygo_v2_anon 的變更（SDP-114）**，完成前 littleduck 的 api、web 與 Woodpecker 都無法對外 |
-| mygo 的 Nginx 要唯讀掛載秘密目錄 | mygo_v2_anon 的 Nginx 必須把主機 `/opt/mygo-v2-auth` 唯讀掛在容器 `/etc/nginx/auth`（Staging 帳密檔放這裡，SDP-254）。`/opt/edge-sites` 是 `deploy` 可寫的站台設定目錄，不放秘密 |
+| mygo 的 Nginx 要唯讀掛載秘密目錄 | mygo_v2_anon 的 Nginx 必須把主機 `/opt/mygo-v2-auth` 唯讀掛在容器 `/etc/nginx/auth`（Staging 帳密檔放這裡，SDP-254）。`/opt/edge-sites` 是 `website-deploy` 可寫的站台設定目錄，不放秘密 |
 | DNS | `ci.stevenshih-littleduck.com`、`api.stevenshih-littleduck.com`、`api.staging.stevenshih-littleduck.com` 三筆 A 記錄指向主機 IP，Cloudflare 代理狀態設為 DNS only（灰雲），HTTP-01 驗證與憑證續約需要直連；前端的兩筆 DNS 見第 3 節（同樣 DNS only） |
 
 ## 1. Woodpecker 初次建置
@@ -49,8 +49,8 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
    - 記下 Client ID，並產生一組 Client Secret。
 4. **放設定並啟動**：
    ```bash
-   sudo mkdir -p /opt/woodpecker && sudo chown deploy: /opt/woodpecker
-   # 以 deploy 身分，把 repo 的 deploy/woodpecker/docker-compose.yml 與 .env.example 複製到 /opt/woodpecker/
+   sudo mkdir -p /opt/woodpecker && sudo chown website-deploy: /opt/woodpecker
+   # 以 website-deploy 身分，把 repo 的 deploy/woodpecker/docker-compose.yml 與 .env.example 複製到 /opt/woodpecker/
    cd /opt/woodpecker
    cp .env.example .env && chmod 600 .env
    # 填值：WOODPECKER_GITHUB_CLIENT、WOODPECKER_GITHUB_SECRET 來自第 3 步；
@@ -61,10 +61,12 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
 5. **放 Nginx 站台**：在本機渲染後上傳，再到主機上安裝。
    ```bash
    WOODPECKER_SITE_HOST=ci.stevenshih-littleduck.com deploy/edge/render.sh /tmp/sites woodpecker
-   scp -i ~/.ssh/hetzner_prod_deploy /tmp/sites/littleduck-woodpecker.conf deploy/edge/install-sites.sh deploy@<主機>:/tmp/
-   ssh -i ~/.ssh/hetzner_prod_deploy deploy@<主機> 'sh /tmp/install-sites.sh /tmp'
+   scp /tmp/sites/littleduck-woodpecker.conf deploy/edge/install-sites.sh littleduck-host-website:/tmp/
+   ssh littleduck-host-website 'sh /tmp/install-sites.sh /tmp'
    ```
-   憑證檢查由 `install-sites.sh` 在 mygo 的 Nginx 容器內進行，`deploy` 不需要讀 `/etc/letsencrypt`；**不要**放寬 `/etc/letsencrypt/live`、`archive` 的權限（維持 certbot 預設 700）。
+   `littleduck-host-website` 是本機 `~/.ssh/config` 的別名，已設定 `website-deploy` 帳號與它自己的金鑰（設定方式見 SDP-251 的維運任務 3.1）；不要沿用 mygo 的金鑰或別名。
+
+   憑證檢查由 `install-sites.sh` 在 mygo 的 Nginx 容器內進行，`website-deploy` 不需要讀 `/etc/letsencrypt`；**不要**放寬 `/etc/letsencrypt/live`、`archive` 的權限（維持 certbot 預設 700）。
 6. **啟用 repo 與 repo 設定**：用 `WOODPECKER_ADMIN` 列出的帳號登入 `https://ci.stevenshih-littleduck.com`，啟用 `littleduck_website`（server 會自動在 GitHub 建立指向 `https://ci.stevenshih-littleduck.com/api/hook` 的 webhook）。然後在 repo 設定中：
    - **Trusted**：只開 **volumes**，network 與 security 關閉。CI 要掛載主機的 docker.sock 與 Trivy 快取，只有管理員能設定。
    - **Allow deployments**：開啟。Production 的人工核准靠 Deploy 按鈕（deployment 事件）。
@@ -77,7 +79,7 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
    export WOODPECKER_TOKEN=<token>
    ```
    CLI 可從 [Woodpecker releases](https://github.com/woodpecker-ci/woodpecker/releases/tag/v3.20.1) 下載 `woodpecker-cli` 執行檔，或用容器版：`docker run --rm -e WOODPECKER_SERVER -e WOODPECKER_TOKEN woodpeckerci/woodpecker-cli:v3.20.1 <子指令>`（`--value @<檔案>` 讀檔時要另外把檔案掛進容器）。
-8. **部署金鑰與 secret**：依第 2 節第 2 步產生新的部署金鑰 `ci_deploy`，再依 [cicd.md](cicd.md#secret-清單) 的表格建立 10 個 secret，事件與限定映像照表設定，**都不開放 `pull_request`**。
+8. **部署金鑰與 secret**：依第 2 節第 2 步產生 `website-deploy` 專用的部署金鑰 `website_deploy_ssh_key`，再依 [cicd.md](cicd.md#secret-清單) 的表格建立 10 個 secret，事件與限定映像照表設定，**都不開放 `pull_request`**。
 9. **驗證**：
    - `curl -sS -o /dev/null -w '%{http_code}' https://ci.stevenshih-littleduck.com/` 回 `200`。
    - 用不在 `WOODPECKER_ADMIN` 的帳號登入會被拒絕。
@@ -87,7 +89,13 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
 
 **授權**：Woodpecker 是 Apache 2.0 授權的開源專案，沒有使用限制。
 
-**風險**：agent 掛載 docker.sock，等同主機 root 權限。只允許 `WOODPECKER_REPO_OWNERS` 的 repo 啟用、fork PR 需核准、Trusted 只開 volumes、部署 secret 不給 PR，是四道防線。另外 `hetzner_host`、`deploy_ssh_key` 限定在 scp／ssh plugin，`commands` 步驟讀不到。只能 deployment 事件拿到的 secret，任何有 push 權限的人都能觸發；本 repo 只有擁有者有 push 權限。
+**風險**：agent 掛載 docker.sock，等同主機 root 權限。只允許 `WOODPECKER_REPO_OWNERS` 的 repo 啟用、fork PR 需核准、Trusted 只開 volumes、部署 secret 不給 PR，是四道防線。另外 `hetzner_host`、`website_deploy_ssh_key` 限定在 scp／ssh plugin，`commands` 步驟讀不到。只能 deployment 事件拿到的 secret，任何有 push 權限的人都能觸發；本 repo 只有擁有者有 push 權限。
+
+**log**：server 與 agent 的 log 使用 `json-file`，`max-size: 10m`、`max-file: 3`（SDP-251，與 SDP-211 一致）。修改 `deploy/woodpecker/docker-compose.yml` 後，要把檔案複製到主機 `/opt/woodpecker`，再執行 `docker compose up -d`。重建 agent 會中斷執行中的 pipeline，要在沒有 pipeline 執行時做。確認設定已套用：
+
+```bash
+docker inspect --format '{{.HostConfig.LogConfig.Type}} {{.HostConfig.LogConfig.Config}}' littleduck-woodpecker-server littleduck-woodpecker-agent
+```
 
 **版本**：映像釘在 `v3.20.1`。Woodpecker 約每月一個 minor，曾有 minor 版帶意外的破壞性變更，升級前先看 release notes，再手動改 `deploy/woodpecker/docker-compose.yml`。
 
@@ -111,7 +119,7 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
 
 1. **建目錄與 `.env`**：
    ```bash
-   sudo mkdir -p /opt/littleduck-api /opt/littleduck-api-staging && sudo chown deploy: /opt/littleduck-api*
+   sudo mkdir -p /opt/littleduck-api /opt/littleduck-api-staging && sudo chown website-deploy: /opt/littleduck-api*
    ```
    兩個目錄各放一份 `.env`，欄位見 `backend/.env.example`：
    - `GIN_MODE=release`
@@ -120,35 +128,28 @@ Woodpecker server 與 agent 以 docker compose 跑在同一台主機的 `/opt/wo
    - `DB_USER`、`DB_PASSWORD`、`DB_NAME` 兩環境各自產生，`DB_PASSWORD` 不可共用。
    - `DB_HOST` 由 compose 指定，不用填。
    - 綠界金流的值在 Staging 用測試商店，Production 用正式商店。
-2. **部署金鑰**：在本機產生 CD 專用的金鑰，不沿用舊 CI 的那把，各自可以分開撤銷。
+2. **部署金鑰**：在本機為 `website-deploy` 產生 CD 專用的金鑰（`ssh-keygen -t ed25519 -C "woodpecker-website-deploy" -N ""`，檔案路徑自訂），不沿用 mygo 或舊帳號的金鑰，各自可以分開撤銷。把公鑰加到主機 `/home/website-deploy/.ssh/authorized_keys`，私鑰存成 Woodpecker secret `website_deploy_ssh_key`（只開 `push`、`deployment` 事件，限定 `appleboy/drone-scp`、`appleboy/drone-ssh`）：
    ```bash
-   ssh-keygen -t ed25519 -f ~/.ssh/ci_deploy -C "woodpecker-deploy" -N ""
+   woodpecker-cli repo secret add --repository StevenShih-0402/littleduck_website --name website_deploy_ssh_key \
+     --value @<私鑰檔> --event push --event deployment --image appleboy/drone-scp --image appleboy/drone-ssh
    ```
-   把 `ci_deploy.pub` 加到主機 `/home/deploy/.ssh/authorized_keys`，私鑰存成 Woodpecker secret `deploy_ssh_key`（只開 `push`、`deployment` 事件，限定 `appleboy/drone-scp`、`appleboy/drone-ssh`）：
-   ```bash
-   woodpecker-cli repo secret add --repository StevenShih-0402/littleduck_website --name deploy_ssh_key \
-     --value @"$HOME/.ssh/ci_deploy" --event push --event deployment --image appleboy/drone-scp --image appleboy/drone-ssh
-   ```
-   加完後在本機確認能登入，否則 CD 的 upload 階段會以 `ssh: unable to authenticate` 失敗：
-   ```bash
-   ssh -i ~/.ssh/ci_deploy -o IdentitiesOnly=yes deploy@<主機> 'echo ok'
-   ```
-   SDP-249 起 website 改用 `website-deploy` 帳號，私鑰存成 `website_deploy_ssh_key`（事件與 plugin 限定同 `deploy_ssh_key`）。過渡期兩者並存，切換與刪除由 SDP-251、SDP-253 接手。新增 secret 前先在本機確認新私鑰能登入（預期印出 `ok`）：
+   加完後在本機確認能登入，否則 CD 的 upload 階段會以 `ssh: unable to authenticate` 失敗（預期印出 `ok`）：
    ```bash
    ssh -i <私鑰檔> -o IdentitiesOnly=yes website-deploy@<主機> 'echo ok'
    ```
-3. **GHCR 讀取權限**：主機的 `docker compose pull` 要能讀 GHCR。mygo 已用 `deploy` 帳號執行過 `docker login ghcr.io`，同一個 GitHub 帳號的 package 可以共用。若 package 是 private，確認那把 PAT 有 `read:packages`。
+   舊 `deploy` 帳號的 `deploy_ssh_key` 自 SDP-251 起不再被流水線引用，保留到 SDP-253 刪除。
+3. **GHCR 讀取權限**：主機的 `docker compose pull` 要能讀 GHCR。`website-deploy` 帳號要執行過 `docker login ghcr.io`（package 為 private 時，PAT 只需 `read:packages`）。SDP-251 合併前以維運任務 3.3 實際 `docker pull` 確認。
 4. **憑證**：兩個主機名各一張：
    ```bash
    sudo certbot certonly --webroot -w /var/www/certbot -d api.stevenshih-littleduck.com
    sudo certbot certonly --webroot -w /var/www/certbot -d api.staging.stevenshih-littleduck.com
    ```
    **要在第一次 CD 之前完成**，否則 `install-sites.sh` 會因找不到憑證而讓部署失敗。站台不會被放上去，所以 mygo 不受影響。憑證檢查在 Nginx 容器內進行，目錄權限維持 certbot 預設 700，不必放寬。
-5. **確認目錄擁有者**：CD 以 `deploy` 身分寫入部署目錄與 `/opt/edge-sites`。目錄若是 root 擁有，upload 階段解壓會 `Permission denied`。第一次 CD 前以 root 確認：
+5. **確認目錄擁有者**：CD 以 `website-deploy` 身分寫入部署目錄與 `/opt/edge-sites`。目錄若是 root 擁有，upload 階段解壓會 `Permission denied`。第一次 CD 前以 root 確認：
    ```bash
-   ls -ld /opt/littleduck-* /opt/edge-sites /opt/woodpecker            # 擁有者都要是 deploy
-   chown -R deploy: /opt/littleduck-* /opt/edge-sites /opt/woodpecker   # 不是的話
-   chmod 600 /opt/littleduck-*/.env /opt/woodpecker/.env                # .env 含密碼，只給 deploy 讀
+   ls -ld /opt/littleduck-* /opt/edge-sites /opt/woodpecker            # 擁有者都要是 website-deploy
+   chown -R website-deploy: /opt/littleduck-* /opt/edge-sites /opt/woodpecker   # 不是的話
+   chmod 600 /opt/littleduck-*/.env /opt/woodpecker/.env                        # .env 含密碼，只給 website-deploy 讀
    ```
 6. **第一次部署**：合併任一 PR 到 `main`，`cd-backend-staging` 會建立 Staging。Production 等第一次 Deploy（第 5 節）。
 
@@ -205,14 +206,14 @@ api、db 的 log 使用 `json-file`，`max-size: 10m`、`max-file: 3`（每個�
    ```
 5. **建目錄與 `.env`**：
    ```bash
-   sudo mkdir -p /opt/littleduck-web /opt/littleduck-web-staging && sudo chown deploy: /opt/littleduck-web*
+   sudo mkdir -p /opt/littleduck-web /opt/littleduck-web-staging && sudo chown website-deploy: /opt/littleduck-web*
    ```
    兩個目錄各放一份 `.env`，**只有一行**：
    - Staging：`API_BASE_URL=https://staging.stevenshih-littleduck.com`（同源，經前端 Staging 站台的 `/api/` 轉送到後端 Staging，理由見第 7 節）
    - Production：`API_BASE_URL=https://api.stevenshih-littleduck.com`
 
    這個值在容器啟動時由 `/runtime-config.js` 交給瀏覽器，改了 `.env` 後 `docker compose up -d` 重建容器即可，不必重建映像。
-6. **建 Woodpecker secret**：`frontend_staging_host`（`staging.stevenshih-littleduck.com`，只開 `push`）、`frontend_host`（`stevenshih-littleduck.com`，只開 `deployment`），都不開放 `pull_request`。`deploy_ssh_key`、`hetzner_host`、`ghcr_*` 與後端共用。
+6. **建 Woodpecker secret**：`frontend_staging_host`（`staging.stevenshih-littleduck.com`，只開 `push`）、`frontend_host`（`stevenshih-littleduck.com`，只開 `deployment`），都不開放 `pull_request`。`website_deploy_ssh_key`、`hetzner_host`、`ghcr_*` 與後端共用。
 7. **第一次部署**：合併 PR 到 `main` 後 `cd-frontend-staging` 會建立 Staging，用 `smoke` 階段確認 `/runtime-config.js` 的 `apiBaseUrl` 是前端 Staging 自己。Staging 需要先完成第 7 節的帳密檔與 secret，否則部署會失敗。Production 等第一次 Deploy（第 5 節）。
 8. **移除舊託管服務**：Production 部署成功、確認新站正常後，才刪除舊託管服務上的前端專案，並刪除 CI 裡殘留的四個舊 secret（token、org id、project id、preview bypass，名稱都以該服務的名字開頭）。在那之前保留舊專案，作為整體回退的後路（把 DNS 指回去）。
 
@@ -235,7 +236,7 @@ api、db 的 log 使用 `json-file`，`max-size: 10m`、`max-file: 3`（每個�
       woodpecker-cli repo secret ls --repository StevenShih-0402/littleduck_website
       woodpecker-cli repo secret rm --repository StevenShih-0402/littleduck_website --name <舊 secret 名稱>
       ```
-      目前流水線用到的 secret 只有這些，其他的都可以刪：`ghcr_username`、`ghcr_token`、`hetzner_host`、`deploy_ssh_key`、`website_deploy_ssh_key`、`api_host`、`api_staging_host`、`frontend_host`、`frontend_staging_host`、`staging_basic_auth`、`staging_gate_token`。過渡期兩把部署金鑰並存，`deploy_ssh_key` 等 SDP-253 再刪，不要在這一步刪除。刪完後執行 `git grep -n from_secret -- .woodpecker/`，確認沒有任何 workflow 引用已刪除的名稱。
+      需要保留的 secret 只有這些，其他的都可以刪：`ghcr_username`、`ghcr_token`、`hetzner_host`、`deploy_ssh_key`、`website_deploy_ssh_key`、`api_host`、`api_staging_host`、`frontend_host`、`frontend_staging_host`、`staging_basic_auth`、`staging_gate_token`。`deploy_ssh_key` 流水線已不再引用，但等 SDP-253 再刪，不要在這一步刪除。刪完後執行 `git grep -n from_secret -- .woodpecker/`，確認沒有任何 workflow 引用已刪除的名稱。
 
 ### 容器加固與 log（SDP-211）
 
@@ -276,7 +277,7 @@ api、db 的 log 使用 `json-file`，`max-size: 10m`、`max-file: 3`（每個�
 gh api /users/StevenShih-0402/packages/container/littleduck-api/versions --jq '.[] | "\(.created_at) \(.metadata.container.tags|join(","))"'
 ```
 
-不要只看主機上的 `docker image ls`。Woodpecker agent 與部署主機是同一台，CD 最後的 `cleanup` 會刪掉本次建出的映像，連剛部署的那個 tag 也一起刪掉（執行中的容器不受影響）。所以主機上通常只剩舊 tag，看不到完整歷史。回滾時 `docker compose up` 會從 GHCR 重新拉映像，**主機要能連到 GHCR**，`deploy` 帳號的 `docker login ghcr.io` 也要有效。
+不要只看主機上的 `docker image ls`。Woodpecker agent 與部署主機是同一台，CD 最後的 `cleanup` 會刪掉本次建出的映像，連剛部署的那個 tag 也一起刪掉（執行中的容器不受影響）。所以主機上通常只剩舊 tag，看不到完整歷史。回滾時 `docker compose up` 會從 GHCR 重新拉映像，**主機要能連到 GHCR**，`website-deploy` 帳號的 `docker login ghcr.io` 也要有效。
 
 各環境的對照：
 
@@ -292,7 +293,7 @@ gh api /users/StevenShih-0402/packages/container/littleduck-api/versions --jq '.
 SSH 到主機，改用前一個已知良好的不可變 tag：
 
 ```bash
-ssh deploy@<主機>
+ssh website-deploy@<主機>
 cd /opt/littleduck-api
 cat image.txt                                   # 目前的版本，回滾後要還原時用得到
 echo ghcr.io/stevenshih-0402/littleduck-api:<前一版>-<sha> > image.txt
@@ -314,7 +315,7 @@ curl -fsS https://api.stevenshih-littleduck.com/health
 與後端相同，改用前一個不可變 tag（Staging 的目錄、compose 檔、容器名稱見上方對照表）：
 
 ```bash
-ssh deploy@<主機>
+ssh website-deploy@<主機>
 cd /opt/littleduck-web
 cat image.txt                                   # 目前的版本，回滾後要還原時用得到
 echo ghcr.io/stevenshih-0402/littleduck-web:<前一版>-<sha> > image.txt
@@ -343,7 +344,7 @@ SDP-181 起，前端 Staging（`staging.stevenshih-littleduck.com`）與後端 S
 
 ### 上線前（合併 SDP-181 的 PR 之前完成）
 
-1. **建立帳密檔**：以 root 在主機執行（`/opt/mygo-v2-auth` 是 `root:root 755`，`deploy` 不能寫入）。用 Nginx 映像內的 `mkpasswd` 產生 SHA-512 crypt（`$6$`）雜湊，密碼從標準輸入讀，不留在指令列與 shell 歷史：
+1. **建立帳密檔**：以 root 在主機執行（`/opt/mygo-v2-auth` 是 `root:root 755`，`website-deploy` 不能寫入）。用 Nginx 映像內的 `mkpasswd` 產生 SHA-512 crypt（`$6$`）雜湊，密碼從標準輸入讀，不留在指令列與 shell 歷史：
    ```bash
    read -r -p '帳號：' u
    read -r -s -p '密碼：' p; echo
@@ -379,7 +380,7 @@ SDP-181 起，前端 Staging（`staging.stevenshih-littleduck.com`）與後端 S
 
 ### 帳密檔搬移（SDP-254）
 
-SDP-181 起帳密檔放在 `/opt/edge-sites/littleduck-staging.htpasswd`，與 `deploy` 可寫的站台設定同目錄。SDP-254 改放 `/opt/mygo-v2-auth`（舊路徑只在此說明）。順序不可顛倒，全部在主機以 root 執行：
+SDP-181 起帳密檔放在 `/opt/edge-sites/littleduck-staging.htpasswd`，與 `website-deploy` 可寫的站台設定同目錄。SDP-254 改放 `/opt/mygo-v2-auth`（舊路徑只在此說明）。順序不可顛倒，全部在主機以 root 執行：
 
 1. **合併前複製**（保留舊檔，線上仍讀舊路徑）：
    ```bash

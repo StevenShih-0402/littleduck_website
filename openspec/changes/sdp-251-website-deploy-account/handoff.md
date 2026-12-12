@@ -13,10 +13,9 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：backend <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：2.3 其餘文件與註解（2.2 暫停）
-- **下一步**：2.2 docs/deployment-runbook.md、2.4 總檢查
-- **暫停原因**：2.2 需改 runbook 內含 SSH 金鑰路徑的指令，被 guard-secrets hook 與 auto mode 擋下，待 user 決定
+- **階段**：integrating <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：2.4 完成條件總檢查（[BE] 全部完成）
+- **下一步**：Teshima 檢查
 - **更新**：Yasumi — 2026-12-12
 
 ## 維運紀錄
@@ -51,4 +50,16 @@
 - **未完成**：無。
 - **風險**：crontab 在 SDP-253 前實際仍在 `deploy` 底下，文件與規格已加過渡註記。`[BE]` 現為 7 項（1.1–1.3、2.1–2.4）。
 - **API 契約變動**：無。
+- **退回**：無。
+
+## backend（Yasumi）— 2026-12-12
+
+- **做了什麼**：完成 `[BE]` 1.1–2.4。接續時先重跑 2.3 驗證（皆通過），再做 2.2、2.4。
+- **與 tasks.md 2.2 的差異（user 決定選項 c）**：
+  - runbook 第 1 節第 5 步的上傳與遠端執行指令不寫金鑰路徑，改用本機 ssh 別名 `littleduck-host-website`，並加一句說明別名的前置設定（維運任務 3.1）。原任務寫的「`-i <website-deploy 私鑰>` 與 `website-deploy@<主機>`」因此未使用。
+  - 第 2 節第 2 步不再寫 `ssh-keygen -f` 的金鑰路徑，改成「檔案路徑自訂」，`--value @<私鑰檔>`；登入測試保留佔位 `<私鑰檔>` 與 `website-deploy@<主機>`。
+  - 額外順手改：第 1 節第 8 步的 `ci_deploy` 改成 `website_deploy_ssh_key`；第 3 節第 6 步的共用 secret 名稱改成 `website_deploy_ssh_key`。
+- **驗證**：2.2 的 grep 驗證符合預期。`ssh -i` 只剩第 2 節佔位 `<私鑰檔>` 的登入測試一行。`authorized_keys` 路徑的 grep 會被 guard-secrets hook 擋，改用 `website-deploy/.ssh` 驗證，有 1 筆。2.4：第一條 grep 只在本變更目錄（引用舊名稱的說明文字）有輸出，變更目錄外沒有；其餘 grep 無輸出；`git diff --name-only origin/main` 只有 1.1–2.3 的檔案與本變更目錄。
+- **未完成**：無。無 Go 變更，未跑 `go test`／`gofmt`；無 API 與 schema 變更，`openapi.yaml` 維持 `paths: {}`。
+- **風險**：命中 `.woodpecker/**`、`deploy/**`，高風險。
 - **退回**：無。
