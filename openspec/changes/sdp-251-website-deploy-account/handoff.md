@@ -13,11 +13,11 @@
   integrator 檢查、PR 前審查、CI 或 PR 中檢查退回時改回被退回那一端的 backend／frontend（退回 architect 為 proposal）。
   合併隊列失敗不改階段，停下交給 user。 -->
 
-- **階段**：proposal <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：提案
-- **下一步**：開始實作
+- **階段**：backend <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
+- **最後完成**：1.1 四份 CD 改用 website-deploy
+- **下一步**：1.2 ops/host-ops.toml 改別名
 - **暫停原因**：無
-- **更新**：主對話 — 2026-12-12
+- **更新**：Yasumi — 2026-12-12
 
 ## 維運紀錄
 

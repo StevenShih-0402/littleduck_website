@@ -4,7 +4,7 @@
 
 ## 1. 後端：設定檔
 
-- [ ] 1.1 [BE] 四份 CD 改用 `website-deploy`：`.woodpecker/cd-backend-staging.yaml`、`cd-backend-production.yaml`、`cd-frontend-staging.yaml`、`cd-frontend-production.yaml` 的 `upload`（`appleboy/drone-scp`）與 `deploy`（`appleboy/drone-ssh`）步驟：
+- [x] 1.1 [BE] 四份 CD 改用 `website-deploy`（已完成：8 處 username 與 secret 已換、lint 通過）：`.woodpecker/cd-backend-staging.yaml`、`cd-backend-production.yaml`、`cd-frontend-staging.yaml`、`cd-frontend-production.yaml` 的 `upload`（`appleboy/drone-scp`）與 `deploy`（`appleboy/drone-ssh`）步驟：
   - `username: deploy` → `username: website-deploy`（共 8 處）；
   - `key: from_secret: deploy_ssh_key` → `from_secret: website_deploy_ssh_key`（共 8 處）；
   - 檔頭註解「`hetzner_host、deploy_ssh_key` 另限定 scp／ssh plugin」改成 `website_deploy_ssh_key`（有這行的檔案都改）。

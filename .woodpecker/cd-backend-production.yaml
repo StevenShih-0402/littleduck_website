@@ -32,9 +32,9 @@ steps:
     settings:
       host:
         from_secret: hetzner_host
-      username: deploy
+      username: website-deploy
       key:
-        from_secret: deploy_ssh_key
+        from_secret: website_deploy_ssh_key
       source: bundle/*
       target: /opt/littleduck-api
       strip_components: 1
@@ -44,9 +44,9 @@ steps:
     settings:
       host:
         from_secret: hetzner_host
-      username: deploy
+      username: website-deploy
       key:
-        from_secret: deploy_ssh_key
+        from_secret: website_deploy_ssh_key
       command_timeout: 5m
       script:
         - sh /opt/littleduck-api/remote-deploy.sh /opt/littleduck-api docker-compose.prod.yml littleduck-api

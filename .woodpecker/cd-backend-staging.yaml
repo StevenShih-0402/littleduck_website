@@ -3,7 +3,7 @@
 #
 # 不 depends_on CI：main 的品質由 PR 上的 ci/woodpecker/pr/* 加上 branch protection 保證，push 不重跑 CI。
 # GitHub status：ci/woodpecker/push/cd-backend-staging（Production 部署前由 verify-build 檢查）
-# 部署用 secret 只開 push／deployment 事件，PR 拿不到；hetzner_host、deploy_ssh_key 另限定 scp／ssh plugin。
+# 部署用 secret 只開 push／deployment 事件，PR 拿不到；hetzner_host、website_deploy_ssh_key 另限定 scp／ssh plugin。
 # YAML 內的 shell 變數一律寫成 $$VAR，避免被 Woodpecker 的變數替換吃掉。
 
 when:
@@ -57,9 +57,9 @@ steps:
     settings:
       host:
         from_secret: hetzner_host
-      username: deploy
+      username: website-deploy
       key:
-        from_secret: deploy_ssh_key
+        from_secret: website_deploy_ssh_key
       source: bundle/*
       target: /opt/littleduck-api-staging
       strip_components: 1
@@ -69,9 +69,9 @@ steps:
     settings:
       host:
         from_secret: hetzner_host
-      username: deploy
+      username: website-deploy
       key:
-        from_secret: deploy_ssh_key
+        from_secret: website_deploy_ssh_key
       command_timeout: 5m
       script:
         - sh /opt/littleduck-api-staging/remote-deploy.sh /opt/littleduck-api-staging docker-compose.staging.yml littleduck-api-staging
