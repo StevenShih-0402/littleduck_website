@@ -42,7 +42,7 @@
   - 「刪除 CI 裡的舊 secret」一步：把「目前流水線用到的 secret 只有這些」改成「需要保留的 secret 只有這些」（SDP-252 review 的 PR 備註），名單不變；「過渡期兩把部署金鑰並存」一句改成「`deploy_ssh_key` 流水線已不再引用，但等 SDP-253 再刪」。
 
   驗證：`grep -n "hetzner_host\`、\`website_deploy_ssh_key\` 限定" docs/deployment-runbook.md` 有輸出；`grep -n 'LogConfig' docs/deployment-runbook.md` 有輸出；`grep -n '需要保留的 secret' docs/deployment-runbook.md` 有輸出；`grep -n '/home/website-deploy/.ssh/authorized_keys' docs/deployment-runbook.md` 有輸出；`grep -nE 'deploy@|chown (-R )?deploy:|/home/deploy/|hetzner_prod_deploy' docs/deployment-runbook.md | grep -v 'website-deploy@'` 沒有輸出；`grep -nP '(?<![\w-])deploy\x60?\s?(帳號|身分|不|可寫|沒有|被|讀)' docs/deployment-runbook.md | grep -v SDP-253` 沒有輸出；`grep -nE 'BEGIN [A-Z ]*PRIVATE KEY' docs/deployment-runbook.md` 沒有輸出。
-- [ ] 2.3 [BE] 其餘文件與註解改成 `website-deploy`：
+- [x] 2.3 [BE] 其餘文件與註解改成 `website-deploy`：
   - `docs/db-backup-runbook.md`：所有 `ssh deploy@<主機>`（建備份目錄、手動備份、還原、還原演練，共 7 處）→ `ssh website-deploy@<主機>`；「`deploy` 帳號的 crontab」→「`website-deploy` 帳號的 crontab（SDP-253 搬移前仍在 `deploy` 帳號底下）」；排錯表「`deploy` 被 `/etc/cron.deny` 擋下」→ `website-deploy`。
   - `docs/disk-maintenance-runbook.md`：「`deploy` 帳號的 crontab 每週執行」改法同上（附 SDP-253 搬移前的註記）；「`deploy` 沒有 sudo」→ `website-deploy`。
   - `deploy/backup/db-backup.sh` 第 8 行註解「由 deploy 帳號的 crontab 呼叫」→「由 website-deploy 帳號的 crontab 呼叫（SDP-253 搬移前仍在 deploy）」；`deploy/maintenance/journald-littleduck.conf` 第 3 行註解「deploy 帳號做不到」→「website-deploy 帳號做不到」。只改註解，不動程式。

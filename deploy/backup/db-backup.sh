@@ -5,7 +5,7 @@
 #
 # 用法：db-backup.sh <backup.env 路徑>
 # 設定：變數見 deploy/backup/backup.env.example；呼叫時環境中已設定的同名變數優先於 env 檔。
-# 排程：由 deploy 帳號的 crontab 呼叫，stdout／stderr 導到 backups/backup.log（見 docs/db-backup-runbook.md）。
+# 排程：由 website-deploy 帳號的 crontab 呼叫（SDP-253 搬移前仍在 deploy），stdout／stderr 導到 backups/backup.log（見 docs/db-backup-runbook.md）。
 set -eu
 
 AGE_IMAGE=alpine:3.21

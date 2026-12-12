@@ -14,7 +14,7 @@
 
 腳本 `deploy/maintenance/docker-prune.sh` 隨 CD 部署包放到 `/opt/littleduck-api/docker-prune.sh`（staging、production 都帶，排程只裝在 production，整台主機一個排程）。
 
-`deploy` 帳號的 crontab 每週執行，主機為 UTC，週六 UTC 21:00 等於台灣週日 05:00（避開每日台灣 04:00 的備份）。不使用 `CRON_TZ`。
+`website-deploy` 帳號的 crontab（SDP-253 搬移前仍在 `deploy` 帳號底下） 每週執行，主機為 UTC，週六 UTC 21:00 等於台灣週日 05:00（避開每日台灣 04:00 的備份）。不使用 `CRON_TZ`。
 
 ```
 0 21 * * 6 sh /opt/littleduck-api/docker-prune.sh >> /opt/littleduck-api/maintenance/docker-prune.log 2>&1
@@ -84,7 +84,7 @@ journalctl --disk-usage                                      # 不超過約 200M
 
 ## 7. journald 上限的套用與確認
 
-`deploy` 沒有 sudo，由有 sudo 的帳號手動套用一次（設定檔 `deploy/maintenance/journald-littleduck.conf`，內容 `[Journal]` 段 `SystemMaxUse=200M`）：
+`website-deploy` 沒有 sudo，由有 sudo 的帳號手動套用一次（設定檔 `deploy/maintenance/journald-littleduck.conf`，內容 `[Journal]` 段 `SystemMaxUse=200M`）：
 
 ```sh
 scp deploy/maintenance/journald-littleduck.conf <有 sudo 的帳號>@<主機>:/tmp/

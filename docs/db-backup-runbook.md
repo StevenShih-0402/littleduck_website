@@ -55,14 +55,14 @@ chmod 600 age-private.txt recipients.txt
 另外建立備份與記錄檔的目錄，讓第 3 節 crontab 的 `>> /opt/littleduck-api/backups/backup.log` 在第一次排程執行前就有目錄可寫（重導向在腳本啟動前執行，目錄不存在會直接失敗）：
 
 ```bash
-ssh deploy@<主機> 'mkdir -p -m 700 /opt/littleduck-api/backups'
+ssh website-deploy@<主機> 'mkdir -p -m 700 /opt/littleduck-api/backups'
 ```
 
 這些檔案不放進 api 的 `.env`，CD 的 scp 也不會覆寫它們。放好後確認主機上沒有私鑰：`! grep -rl AGE-SECRET-KEY /opt/littleduck-api/backup`。
 
 ## 3. 排程
 
-`deploy` 帳號的 crontab 每天台灣時間 04:00 執行。cron 依主機時區解讀，不使用 `CRON_TZ`：
+`website-deploy` 帳號的 crontab（SDP-253 搬移前仍在 `deploy` 帳號底下） 每天台灣時間 04:00 執行。cron 依主機時區解讀，不使用 `CRON_TZ`：
 
 | 主機時區 | crontab 時間欄 |
 |----------|----------------|
@@ -72,7 +72,7 @@ ssh deploy@<主機> 'mkdir -p -m 700 /opt/littleduck-api/backups'
 安裝（UTC 主機）：
 
 ```bash
-ssh deploy@<主機>
+ssh website-deploy@<主機>
 (crontab -l 2>/dev/null; echo '0 20 * * * sh /opt/littleduck-api/db-backup.sh /opt/littleduck-api/backup/backup.env >> /opt/littleduck-api/backups/backup.log 2>&1') | crontab -
 crontab -l
 ```
@@ -82,7 +82,7 @@ crontab -l
 ## 4. 手動備份
 
 ```bash
-ssh deploy@<主機>
+ssh website-deploy@<主機>
 sh /opt/littleduck-api/db-backup.sh /opt/littleduck-api/backup/backup.env
 ls -l /opt/littleduck-api/backups
 ```
@@ -113,7 +113,7 @@ ls -l /opt/littleduck-api/backups
 2. **停 api**（避免還原期間有新寫入）：
 
    ```bash
-   ssh deploy@<主機> 'docker stop littleduck-api'
+   ssh website-deploy@<主機> 'docker stop littleduck-api'
    ```
 
 3. **解密並還原**（`--clean --if-exists` 會先刪除既有物件，**會覆蓋 Production 現有資料**；操作前確認要還原的時間點）：
@@ -121,13 +121,13 @@ ls -l /opt/littleduck-api/backups
    ```bash
    docker run --rm -i -v <私鑰檔路徑>:/key.txt:ro alpine:3.21 \
        sh -c 'apk add --no-cache -q age && age -d -i /key.txt' < restore/<備份檔名> \
-     | ssh deploy@<主機> 'docker exec -i littleduck-db sh -c "pg_restore --clean --if-exists --no-owner --single-transaction --exit-on-error -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\""'
+     | ssh website-deploy@<主機> 'docker exec -i littleduck-db sh -c "pg_restore --clean --if-exists --no-owner --single-transaction --exit-on-error -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\""'
    ```
 
 4. **啟動 api 並做健康檢查**：
 
    ```bash
-   ssh deploy@<主機> 'docker start littleduck-api'
+   ssh website-deploy@<主機> 'docker start littleduck-api'
    curl -fsS https://api.stevenshih-littleduck.com/health
    ```
 
@@ -148,7 +148,7 @@ ls -l /opt/littleduck-api/backups
 3. 取 Production 筆數，與步驟 2 的輸出逐表比對。筆數查詢用同一段唯讀 SQL：
 
    ```bash
-   sh deploy/backup/db-restore-drill.sh --print-count-sql | ssh deploy@<主機> 'docker exec -i littleduck-db sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -At"'
+   sh deploy/backup/db-restore-drill.sh --print-count-sql | ssh website-deploy@<主機> 'docker exec -i littleduck-db sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -At"'
    ```
 
    備份之後才新增的資料會造成少量差異，要在紀錄中註明。
@@ -164,7 +164,7 @@ ls -l /opt/littleduck-api/backups
 
 | 現象 | 處理 |
 |------|------|
-| `crontab` 回報 not allowed | `deploy` 被 `/etc/cron.deny` 擋下；需要改用其他排程方式，先回報 |
+| `crontab` 回報 not allowed | `website-deploy` 被 `/etc/cron.deny` 擋下；需要改用其他排程方式，先回報 |
 | rclone 報無權建立 bucket | `rclone.conf` 缺 `no_check_bucket = true` |
 | `已有另一個備份在執行` | 上一次備份尚未結束；若確定沒有程序在跑，檢查 `backups/.lock` 是否被其他程序持有 |
 | 校驗值不符 | 檔案下載不完整或被改動，重新取回；仍不符改用前一份 |

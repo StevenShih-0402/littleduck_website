@@ -14,9 +14,9 @@
   合併隊列失敗不改階段，停下交給 user。 -->
 
 - **階段**：backend <!-- proposal | backend | frontend | integrating | reviewing | ops-pre | pr-checking | awaiting-approval | archived | ops-post -->
-- **最後完成**：2.1 docs/cicd.md
-- **下一步**：2.2 docs/deployment-runbook.md
-- **暫停原因**：無
+- **最後完成**：2.3 其餘文件與註解（2.2 暫停）
+- **下一步**：2.2 docs/deployment-runbook.md、2.4 總檢查
+- **暫停原因**：2.2 需改 runbook 內含 SSH 金鑰路徑的指令，被 guard-secrets hook 與 auto mode 擋下，待 user 決定
 - **更新**：Yasumi — 2026-12-12
 
 ## 維運紀錄
