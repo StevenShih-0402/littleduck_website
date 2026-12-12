@@ -20,7 +20,7 @@
 
 ## 2. 後端：文件
 
-- [ ] 2.1 [BE] 更新 `docs/cicd.md` 的「Secret 清單」一節：
+- [x] 2.1 [BE] 更新 `docs/cicd.md` 的「Secret 清單」一節：
   - `deploy_ssh_key` 一列的用途改成「`deploy` 帳號的 `ci_deploy` 私鑰（SDP-251 起流水線不再引用，保留到 SDP-253 刪除）」。
   - 「**過渡期（SDP-252）**」段改寫為目前狀態：SDP-251 起 `.woodpecker/cd-*.yaml` 的 scp／ssh 步驟以 `username: website-deploy`、`from_secret: website_deploy_ssh_key` 連線；`deploy_ssh_key` 不再被引用，SDP-253 刪除；保留「輪替部署金鑰時先新增、切換、部署成功後才刪舊的，不就地覆寫」這句。
   - 「共 11 個（過渡期；SDP-253 後回到 10 個）」維持不變。

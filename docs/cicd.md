@@ -217,7 +217,7 @@ Hetzner 主機的 80／443 由 mygo_v2_anon 的 Nginx 佔用。本 repo 的站�
 1. 用 `deploy/edge/render.sh` 只帶入網域變數（前端 Staging 另帶入通行值 `STAGING_GATE_TOKEN`），產生 `littleduck-*.conf`。
 2. 在主機上執行 `install-sites.sh`，把設定放進 `/opt/edge-sites/`。
 
-`install-sites.sh` 放設定前會先檢查憑證存在，放完跑 `nginx -t`，失敗就還原，所以不會把 mygo 的 Nginx 弄壞。憑證檢查是在 mygo 的 Nginx 容器內以 `docker exec … test -f` 進行（前置：Nginx 以相同路徑唯讀掛載 `/etc/letsencrypt`），檢查的就是 Nginx 實際讀得到的檔案，所以 `deploy` 不需要讀主機 `/etc/letsencrypt/live`、`archive`，也不需要放寬它們的權限。站台以 `auth_basic_user_file` 引用的帳密檔也用同樣方式在容器內檢查：缺檔時 `nginx -t` 照樣通過、但每個請求都回 500，所以缺檔就中止、不放設定。本機驗證可執行 `sh deploy/edge/test-install-sites.sh`（需要 Docker）。
+`install-sites.sh` 放設定前會先檢查憑證存在，放完跑 `nginx -t`，失敗就還原，所以不會把 mygo 的 Nginx 弄壞。憑證檢查是在 mygo 的 Nginx 容器內以 `docker exec … test -f` 進行（前置：Nginx 以相同路徑唯讀掛載 `/etc/letsencrypt`），檢查的就是 Nginx 實際讀得到的檔案，所以 `website-deploy` 不需要讀主機 `/etc/letsencrypt/live`、`archive`，也不需要放寬它們的權限。站台以 `auth_basic_user_file` 引用的帳密檔也用同樣方式在容器內檢查：缺檔時 `nginx -t` 照樣通過、但每個請求都回 500，所以缺檔就中止、不放設定。本機驗證可執行 `sh deploy/edge/test-install-sites.sh`（需要 Docker）。
 
 #### Staging 身分驗證（SDP-181）
 
@@ -274,7 +274,7 @@ Hetzner 主機的 80／443 由 mygo_v2_anon 的 Nginx 佔用。本 repo 的站�
 |--------|------|----|------|----------|
 | `ghcr_username`、`ghcr_token` | 推送 GHCR | GitHub 帳號與具 `write:packages` 的 PAT（建議另發一把給 Woodpecker） | push | — |
 | `hetzner_host` | Hetzner 主機 IP | 主機 IP，不寫進 repo | push、deployment | `appleboy/drone-scp`、`appleboy/drone-ssh` |
-| `deploy_ssh_key` | `deploy` 帳號的 `ci_deploy` 私鑰（過渡期保留，SDP-251 改用新 secret 後由 SDP-253 刪除） | runbook 第 2 節產生的私鑰內容 | push、deployment | `appleboy/drone-scp`、`appleboy/drone-ssh` |
+| `deploy_ssh_key` | `deploy` 帳號的 `ci_deploy` 私鑰（SDP-251 起流水線不再引用，保留到 SDP-253 刪除） | runbook 第 2 節產生的私鑰內容 | push、deployment | `appleboy/drone-scp`、`appleboy/drone-ssh` |
 | `website_deploy_ssh_key` | `website-deploy` 帳號的私鑰（SDP-249 拆分的 website 部署帳號） | user 產生的私鑰內容，放在 repo 外的 `services.env`，由 service-ops 以 `stdin_secret` 寫入 | push、deployment | `appleboy/drone-scp`、`appleboy/drone-ssh` |
 | `api_host` | 後端 Production 網域 | `api.stevenshih-littleduck.com` | deployment | — |
 | `api_staging_host` | 後端 Staging 網域 | `api.staging.stevenshih-littleduck.com` | push | — |
@@ -285,7 +285,7 @@ Hetzner 主機的 80／443 由 mygo_v2_anon 的 Nginx 佔用。本 repo 的站�
 
 共 11 個（過渡期；SDP-253 後回到 10 個）。
 
-**過渡期（SDP-252）**：`deploy_ssh_key` 與 `website_deploy_ssh_key` 並存，流水線目前仍引用 `deploy_ssh_key`。SDP-251 把 `.woodpecker/cd-*.yaml` 改為 `from_secret: website_deploy_ssh_key`、`username: website-deploy`；SDP-253 刪除 `deploy_ssh_key`。輪替部署金鑰時先新增、切換、部署成功後才刪舊的，不就地覆寫。
+**過渡期（SDP-251）**：`deploy_ssh_key` 與 `website_deploy_ssh_key` 並存。SDP-251 起 `.woodpecker/cd-*.yaml` 的 scp／ssh 步驟以 `username: website-deploy`、`from_secret: website_deploy_ssh_key` 連線；`deploy_ssh_key` 不再被引用，SDP-253 刪除。輪替部署金鑰時先新增、切換、部署成功後才刪舊的，不就地覆寫。
 
 建立範例（`WOODPECKER_SERVER`、`WOODPECKER_TOKEN` 的設定見 runbook 第 1 節）：
 
